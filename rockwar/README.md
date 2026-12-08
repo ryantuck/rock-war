@@ -884,50 +884,62 @@ per greedy and lookahead mirror, 150 per planner-obelisk mirror.
 
 *[AI - Claude]: Local obelisk abilities — simulation findings*
 
-The rule changed from "fuel must touch the obelisk, the effect reaches
-anywhere" to "fuel is any one of your pieces, the effect reaches only the
-territories adjacent to it". Same seeds before and after; 4×4 partition
-unless noted; split placement. "Cap" = games reaching `maxTurns`.
-Earlier sections and the layout table above were measured under the old
-rule.
+The ability rule changed from "fuel must touch the obelisk, the effect
+reaches anywhere" to "fuel is any one of your pieces, the effect reaches
+only the territories adjacent to it". Measured against the rules of the
+section above (two mechanics, rank costs, group advance, all-obelisk
+victory): same seeds, seats swapped, 4×4 partition unless noted. "Cap" =
+games reaching `maxTurns`; turns are medians.
 
 | Matchup (4×4 partition) | Obelisk wins | Cap | Draws | Seat A | Median turns | Abilities per game |
 |---|---|---|---|---|---|---|
-| greedy mirror (400) | 0 → 0.5% | 27.8 → 31.0% | 20.2 → 21.2% | 44.5 → 54% | 18 → 21 | 4.9 → 4.5 |
-| lookahead mirror (400) | 12.5 → 26.2% | 6.8 → 13.5% | 5.8 → 5.5% | 45 → 50% | 15 → 20 | 5.8 → 6.7 |
-| planner-obelisk mirror (200) | 26.5 → 35% | 3.5 → 3.5% | 0 → 3.5% | 47 → 53% | 14 → 16 | 7.1 → 7.3 |
-| planner-obelisk vs lookahead (200) | 22.5 → 36% | 3.0 → 6.5% | 3.5 → 2.0% | 47 → 58% | 14 → 17 | 6.5 → 7.0 |
-| lookahead vs greedy (200) | 13.5 → 17.5% | 6.5 → 6.5% | 5.0 → 3.0% | 48 → 50% | 13 → 15 | 4.7 → 4.8 |
+| greedy mirror (400) | 0 → 0% | 19.2 → 14.5% | 11.2 → 7.0% | 50.7 → 54.8% | 14 → 15 | 5.2 → 4.7 |
+| lookahead mirror (400) | 0.8 → 3.8% | 3.0 → 6.8% | 3.2 → 2.0% | 57.1 → 52.3% | 12 → 15 | 7.3 → 8.0 |
+| planner-obelisk mirror (200) | 0.5 → 4.0% | 4.0 → 3.5% | 2.5 → 1.0% | 55.9 → 52.5% | 10 → 13 | 9.3 → 9.0 |
+| planner-obelisk vs lookahead (200) | 1.0 → 5.5% | 4.5 → 6.5% | 1.0 → 2.0% | 54.5 → 51.0% | 10 → 14 | 8.0 → 8.5 |
+| lookahead vs greedy (200) | 1.5 → 3.0% | 4.5 → 6.0% | 2.0 → 3.0% | 48.5 → 50.0% | 10 → 11 | 5.7 → 5.6 |
 
-- **Obelisk wins rise in every search-engine matchup**, roughly doubling
-  in the lookahead mirror. Fuel no longer comes out of the obelisk's own
-  ring, so casting doesn't lower the caster's fervor, and the enemy can't
-  reach into a held ring from across the board. Held obelisks stay held.
-- **Games run a little longer.** Medians go up 2–5 turns, and the
-  lookahead mirror reaches the turn cap twice as often.
-- **Most fuel now stands away from the obelisk.** 50–60% of casts use a
-  piece that doesn't touch the casting obelisk (planner-obelisk mirror:
-  850 of 1455). Fuel is still a scout about 80% of the time.
+- **Held obelisks get stickier.** Fuel no longer comes out of the
+  obelisk's own ring, so casting doesn't lower the caster's fervor, and
+  the enemy can't hit a held ring from across the board. Obelisk wins
+  rise from ~1% to 4–5.5% of search-engine games, and turns that start
+  one obelisk short of the win show up about 4× as often (lookahead
+  mirror, 600 games, at most 4 counted per game: 27 → 103). Elimination
+  is still the usual ending.
+- **Games run a little longer** (medians +1–4 turns on 4×4), and the
+  4×4 search mirrors move closer to even (seat A 56–57% → 52–53%).
+- **Most fuel now stands away from the obelisk.** 55–56% of search-engine
+  casts use a piece that doesn't touch the casting obelisk (greedy 36%).
+  Bigger fuel shows up more: lookahead-mirror casts with a soldier or
+  chieftain go 637 → 942 per 400 games.
 - **Fire gains, air nearly disappears.** Lookahead mirror casts per 400
-  games: fire 911 → 1337, earth 799 → 813, water 480 → 507, air 121 →
-  37. An air swap now needs a lone own piece and a lone enemy piece both
-  next to the fuel, which rarely lines up. Air is the element to revisit.
-- **Engine strength order holds.** Planner-obelisk vs lookahead goes
-  63.8 → 57%; lookahead vs greedy 92 → 95%. Round robin (40 games per
-  pairing, ±3 pts is noise): planner-obelisk 77.7 → 74.7%, planner 66.6
-  → 70.0%, lookahead-obelisk 65.2 → 63.1%, tempo 62.7 → 59.8%, lookahead
-  57.8 → 58.4%, turtle 48.8 → 55.5%, aggro 50.9 → 47.8%, greedy 19.7 →
-  18.8%, random 0.8 → 1.9%.
-- **Other layouts (lookahead mirror, 200 games).** 5×5 classic changes
-  most: obelisk wins 14.5 → 44.5%, cap finishes 14.5 → 39.5%, median
-  length 18 → 33 turns. hex13: obelisk wins 7 → 20%, draws 6.5 → 11%,
-  median 14 → 18.
-- **Reach estimate.** `obeliskReach` now casts from any own piece within
-  the fuel cap at a ring territory next to it, or after one step toward
-  it. Against a real-rules search of the turn on brink positions it
-  raised no false alarms (0 of 150 lookahead-mirror positions, 0 of 100
-  planner-obelisk), with recall on par with the old rule (about 62–64%
-  of the finishes the search found, 69% and 57% before).
+  games: fire 1285 → 1548, earth 931 → 1124, water 607 → 484, air
+  100 → 32. An air swap now needs a lone own piece and a lone enemy piece
+  both next to the fuel, which rarely lines up. Air is the element to
+  revisit.
+- **5×5 classic stalls** (lookahead mirror, 200 games): turn-cap finishes
+  11.5 → 45.5%, median length 14 → 64 turns, obelisk wins 0.5 → 11%,
+  seat A 54 → 44%. The 4×4 and hex13 boards don't show this. hex13:
+  obelisk wins 1 → 0.5%, cap 6.5 → 6.5%, draws 5.5 → 4.5%, median 11 →
+  14. The cause on 5×5 isn't measured yet. A guess: the board's wide
+  center lets an army sit next to held obelisks out of reach, and the
+  game runs to the tiebreak.
+- **Engine strength order holds.** Planner-obelisk vs lookahead 75 →
+  67%; lookahead vs greedy 90.5 → 92.5%. Round robin (40 games per
+  pairing, ±3 pts is noise): planner-obelisk 78.6 → 79.2%, planner 75.2
+  → 76.6%, tempo 57.2 → 61.7%, lookahead-obelisk 66.7 → 59.4%,
+  lookahead 55.9 → 56.7%, turtle 56.1 → 53.9%, aggro 41.4 → 45.2%,
+  greedy 18.8 → 17.0%, random 0.2 → 0.3%. Draws 1.9 → 1.8%.
+  Lookahead-obelisk's drop (−7 pts) is the one shift past noise.
+- **Reach estimate.** `obeliskReach` casts from any own piece within the
+  fuel cap at a ring territory next to it, or after one step toward it.
+  Against a real-rules search of the turn on brink positions, it raised
+  no false alarms and caught 34 of 56 finishes the search found
+  (lookahead mirror 27 of 44, planner-obelisk mirror 7 of 12). The old
+  rule's brink positions were too rare in these runs to compare (9
+  decided). Under unlimited actions the search often runs out of budget
+  (97 of 153 positions undecided), so these counts cover the easier
+  positions.
 
 ## Current observations (300-game matchups, seats swapped, 5×5, devolve combat)
 
