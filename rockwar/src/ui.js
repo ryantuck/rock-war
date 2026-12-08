@@ -47,8 +47,8 @@ for (const sel of ['engineA', 'engineB', 'batchA', 'batchB']) {
     $(sel).appendChild(opt);
   }
 }
-$('engineA').value = 'greedy';
-$('engineB').value = 'random';
+$('engineA').value = 'planner';
+$('engineB').value = 'planner-obelisk';
 $('batchA').value = 'greedy';
 $('batchB').value = 'random';
 
