@@ -30,7 +30,7 @@ export function fibAdjacent(a, b) {
 // rule variants measured to play well on it; everything else comes from the
 // shared base rules below. Obelisks sit on interior corner points where four
 // territories meet: corner [cx, cy] touches cells (cx-1,cy-1) (cx,cy-1)
-// (cx-1,cy) (cx,cy). Each element grants bonus budget for its mechanic while
+// (cx-1,cy) (cx,cy). Each element grants bonus actions of its mechanic while
 // controlled: fire → attack, earth → evolve, air → move, water → spawn.
 const obelisksAt = (corners) =>
   ['fire', 'earth', 'air', 'water'].map((element, k) => ({ element, corner: corners[k] }));
@@ -113,29 +113,19 @@ function baseRules() {
     // placementStacking — placement may also double up on your own lone
     // scout, a (1,1) pair evolvable to a soldier from turn 1.)
     maxPiecesPerTerritory: 2,
-    // Each contingent's turn: actions whose fibonacci-valued costs sum to at
-    // most the contingent's strength, using at most this many distinct
-    // MECHANICS (spawn, move, evolve, attack) — as many actions of them as
-    // the budget pays for: strength 5 could move three scouts, then spawn
-    // twice. Coordinated attacks are attacks; an obelisk ability counts as
-    // its element's mechanic (fire attack, earth evolve, air move, water
-    // spawn). null = no limit.
+    // Each contingent's turn: one ACTION per territory it occupies when the
+    // turn starts (3 territories → 3 actions). Every spawn, move, evolve,
+    // attack and ability costs one action; a coordinated attack costs one
+    // per striker. The actions may use at most this many distinct MECHANICS
+    // (spawn, move, evolve, attack): 3 actions could be spawn, spawn,
+    // evolve, but not spawn, evolve, attack. Coordinated attacks are
+    // attacks; an obelisk ability counts as its element's mechanic (fire
+    // attack, earth evolve, air move, water spawn). null = no limit.
     maxActionTypesPerContingent: 2,
-    // Cap on the NUMBER of actions per contingent per turn (null = none).
-    // The older rule was 2 actions of any mechanics: set this to 2 and
-    // maxActionTypesPerContingent to null.
-    maxActionsPerContingent: null,
-    // Rank costs: moving into an EMPTY territory or attacking costs one
-    // fibonacci step below the piece's value — soldier (2) 1, chieftain (3)
-    // 2, warlord (5) 3, behemoth (8) 5; scouts always move for 1. Moving onto
-    // your own piece costs the difference (a 5 onto a 3 costs 2). false = the
-    // older costs: the piece's full value.
-    rankCosts: true,
-    // Cost of an evolve action: 'larger' constituent (default — one step below
-    // the result, matching rank costs: making a soldier costs 1, a chieftain
-    // 2, a warlord 3, the behemoth 5) | 'smaller' (the older default) |
-    // 'result'.
-    evolveCost: 'larger',
+    // Evolves per territory per turn: a pair evolves at most once in a given
+    // territory each turn ((1,1)→2, spawn, →3 in one place takes two turns).
+    // null = no limit.
+    evolvesPerTerritory: 1,
     // Per attack, how many scouts may retreat into EMPTY territories.
     // (Retreats into own-occupied territories are always free.)
     scoutRetreatBudget: 1,
@@ -161,10 +151,9 @@ function baseRules() {
     minAttackValue: 2,
     // Coordinated attacks: one assault in which several pieces strike
     // simultaneously — at different territories or combining their values
-    // against one. Strikers may come from different contingents: each
-    // contingent pays its own strikers' share from its budget and spends
-    // one of its actions. Defenders cannot retreat into ANY territory under
-    // attack, and the scout retreat-to-empty budget is shared.
+    // against one. It costs one action per striker. Strikers may come from
+    // different contingents: each contingent pays one action per striker of
+    // its own. Defenders cannot retreat into ANY territory under attack.
     coordinatedAttacks: true,
     // Group advance: when two strikers jointly break a territory, BOTH move
     // in. If they can't share it (2+2, 3+3 and 5+5 aren't fib-adjacent),
@@ -179,15 +168,14 @@ function baseRules() {
     // contingents on turn 1 (their engine chooses which). null = no handicap.
     firstTurnContingents: 1,
     // First-turn handicap: each acting contingent takes at most this many
-    // actions on turn 1. null = a normal turn (the mechanic limit and the
-    // budget still apply). Under the two-mechanic rule a cap of 2 handed
-    // seat B ~60-70% of decided search-engine games; null is the most even.
+    // actions on turn 1. null = a normal turn (one action per territory).
     firstTurnActions: null,
     // (Layout-supplied: obelisks — see LAYOUTS.)
     // Controlled obelisks also grant an active ability, once per obelisk per
-    // turn (no budget cost — the piece spent is the price). The fuel is ANY
-    // one of your pieces, of value F up to the obelisk's bonus tier, and it
-    // is sacrificed; every target must be adjacent to the fuel's territory:
+    // turn (one action on your own turn, free as a reaction on the enemy's).
+    // The fuel is ANY one of your pieces, of value F up to the obelisk's
+    // bonus tier, and it is sacrificed; every target must be adjacent to the
+    // fuel's territory:
     //   fire  — F damage to adjacent enemy territories
     //   water — bounce an adjacent enemy piece of value <= F to its sideboard
     //   air   — swap an adjacent lone piece of yours with an adjacent lone
@@ -201,8 +189,8 @@ function baseRules() {
     //           by the air bonus on every attack against them
     //   water — the defender's pieces that would die in combat return to
     //           their sideboard instead
-    //   earth — attacking the earth-holder's territories costs the attacker
-    //           piece value + the earth bonus
+    //   earth — each strike on the earth-holder's territories costs the
+    //           attacker the earth bonus in extra actions
     obeliskPowers: true,
     // Controlling this many obelisks simultaneously wins the game on the
     // spot. Control means holding the strictly greatest adjacent value of at
@@ -213,7 +201,8 @@ function baseRules() {
     // Control requires occupying >= 2 of the obelisk's adjacent territories
     // with the strictly greatest total adjacent piece value, which must reach
     // the first tier. Bonuses scale fibonacci with the tier reached:
-    // value >= 3 → +1 budget, >= 5 → +2, >= 8 → +3, >= 13 → +5, >= 21 → +8.
+    // value >= 3 → +1 action, >= 5 → +2, >= 8 → +3, >= 13 → +5, >= 21 → +8
+    // (bonus actions of the obelisk's mechanic, army-wide, every turn).
     obeliskTiers: [3, 5, 8, 13, 21, 34],
     // Game ends after this many turns (one turn = one army's contingents
     // acting). With turnLimitTiebreak, the army with more board strength
@@ -374,7 +363,7 @@ export function obeliskStatus(state, ob) {
 }
 
 // Bonus tier of `element` if `army` controls it, else 0. Used by the passive
-// obelisk powers (air retreat budget, water combat saves, earth attack tax).
+// obelisk powers (air retreat allowance, water combat saves, earth attack tax).
 export function obeliskElementBonus(state, army, element) {
   if (state.config.obeliskPowers === false) return 0;
   for (const ob of state.config.obelisks ?? []) {
@@ -385,7 +374,7 @@ export function obeliskElementBonus(state, army, element) {
   return 0;
 }
 
-// Per-turn bonus budget pools by action type for `army`, e.g. { attack: 1 }.
+// Per-turn bonus action pools by mechanic for `army`, e.g. { attack: 1 }.
 export function obeliskBonuses(state, army) {
   const pool = {};
   for (const ob of state.config.obelisks ?? []) {
@@ -433,6 +422,7 @@ export function newGame(config = defaultConfig()) {
     winner: null, // 'A' | 'B' | 'draw'
     reason: null, // 'elimination' | 'immobilized' | 'max-turns'
     abilitiesUsedThisTurn: [], // obelisk elements whose ability fired this turn
+    evolvedThisTurn: [], // territories that hosted an evolve this turn
     log: [],
     // Structured event stream for frontends: one entry per visual step,
     // grouped into actions by `seq`. When captureSnapshots is set on the
@@ -536,7 +526,8 @@ export function applyPlacement(state, army, i) {
 // ---------------------------------------------------------------------------
 
 // A contingent is a maximal orthogonally-contiguous group of territories
-// occupied by a single army. Its strength is the sum of its piece values.
+// occupied by a single army. Its strength is the sum of its piece values;
+// it gets one action per territory each turn (contingentActions).
 export function contingents(state, army) {
   const seen = new Set();
   const out = [];
@@ -566,31 +557,7 @@ export function contingents(state, army) {
 // Actions
 // ---------------------------------------------------------------------------
 
-// What committing a piece costs — moving it into open ground, or attacking
-// with it (before any earth tax): one fibonacci step below its value under
-// rankCosts (2→1, 3→2, 5→3, 8→5; a scout 1), else its full value.
-export function pieceCost(config, piece) {
-  if (config.rankCosts === false || piece <= 1) return piece;
-  const i = FIBS.indexOf(piece);
-  return i > 0 ? FIBS[i - 1] : piece;
-}
-
-// Move cost: scouts always 1; onto a friendly piece, the value difference;
-// into an empty territory, pieceCost.
-export function moveCost(piece, targetCell, config) {
-  if (piece === 1) return 1; // scouts always move for 1
-  if (targetCell.pieces.length === 0) return config ? pieceCost(config, piece) : piece;
-  return Math.abs(piece - targetCell.pieces[0]);
-}
-
-export function evolveCostOf(config, a, b) {
-  const lo = Math.min(a, b), hi = Math.max(a, b);
-  if (config.evolveCost === 'larger') return hi;
-  if (config.evolveCost === 'result') return lo + hi;
-  return lo; // 'smaller'
-}
-
-// The mechanic an action spends, for the per-contingent limits: coordinated
+// The mechanic an action spends, for the per-contingent limit: coordinated
 // attacks are attacks, and an obelisk ability counts as its element's
 // mechanic (fire attack, earth evolve, air move, water spawn).
 export function mechanicOf(action) {
@@ -599,58 +566,83 @@ export function mechanicOf(action) {
   return action.type;
 }
 
-// This turn's per-contingent limits: how many actions, and how many distinct
-// mechanics (Infinity = unlimited). Turn 1 applies the first-turn handicap.
+// Actions a contingent gets this turn: one per territory it occupies at the
+// start of the turn (territories it enters mid-turn add none). On turn 1
+// the first-turn handicap may cap it (firstTurnActions).
+export function contingentActions(state, cont) {
+  const n = cont.terrs.size;
+  if (state.turn === 1 && state.config.firstTurnActions != null) {
+    return Math.min(n, state.config.firstTurnActions);
+  }
+  return n;
+}
+
+// Actions one strike costs: 1, plus the earth tax when the defender holds
+// earth (obelisk power: the earth bonus in extra actions per strike).
+export function strikeCost(state, army) {
+  return 1 + obeliskElementBonus(state, other(army), 'earth');
+}
+
+// This turn's per-contingent limit: how many distinct mechanics
+// (Infinity = unlimited).
 export function turnLimits(state) {
-  const { config } = state;
-  const maxActions = config.maxActionsPerContingent ?? Infinity;
-  const maxTypes = config.maxActionTypesPerContingent ?? Infinity;
-  if (state.turn !== 1) return { maxActions, maxTypes };
-  return { maxActions: Math.min(maxActions, config.firstTurnActions ?? Infinity), maxTypes };
+  return { maxTypes: state.config.maxActionTypesPerContingent ?? Infinity };
 }
 
-// A contingent's turn ledger: budget left, actions taken, mechanics used.
-export function newLedger(cont) {
-  return { cont, remaining: cont.strength, taken: 0, types: new Set() };
+// A contingent's turn ledger: actions left, actions taken, mechanics used.
+export function newLedger(state, cont) {
+  return { cont, remaining: contingentActions(state, cont), taken: 0, types: new Set() };
 }
 
-// May the contingent take a `mechanic` action within its normal limits?
-// Past them, only obelisk-funded extra actions remain (see legalActions).
+// May the contingent take a `mechanic` action from its own actions? It
+// needs one left, and the mechanic must be one it already uses or a new one
+// within the limit. Otherwise only obelisk bonus actions remain (see
+// legalActions).
 export function withinLimits(ledger, mechanic, limits) {
-  return ledger.taken < limits.maxActions &&
+  return ledger.remaining > 0 &&
     (ledger.types.has(mechanic) || ledger.types.size < limits.maxTypes);
 }
 
-// Record an action on a ledger. Obelisk-funded extras (beyond the limits)
+// Record an action on a ledger. Bonus-funded extras (beyond the limits)
 // count as actions but don't claim a mechanic.
 export function recordAction(ledger, mechanic, within) {
   ledger.taken++;
   if (within) ledger.types.add(mechanic);
 }
 
+// May another evolve happen in territory t this turn?
+export function canEvolveAt(state, t) {
+  const cap = state.config.evolvesPerTerritory;
+  if (cap == null) return true;
+  const done = (state.evolvedThisTurn ?? []).filter((x) => x === t).length;
+  return done < cap;
+}
+
 // All legal actions for the contingent `cont`, given its turn ledger
-// ({ remaining, taken, types }: budget left, actions taken, mechanics used).
-// Actions carry their cost. Contingent membership (cont.terrs) may have been
-// extended mid-turn by moves/attacks — callers keep cont.terrs updated.
-// bonusPool holds obelisk bonus budget by action type ({ attack: 1, ... }).
-// Within the limits (turnLimits: action count and distinct mechanics), an
-// action is affordable from budget + its type's bonus. BEYOND them, obelisk
+// ({ remaining, taken, types }: actions left, actions taken, mechanics used).
+// Each action carries its cost in actions: 1, or one per striker for a
+// coordinated attack (plus the earth tax per strike). Contingent membership
+// (cont.terrs) may have been extended mid-turn by moves/attacks — callers
+// keep cont.terrs updated.
+// bonusPool holds obelisk bonus actions by mechanic ({ attack: 1, ... }).
+// Within the limits (an action left, and the mechanic already used or a new
+// one within maxActionTypesPerContingent), an action is affordable from the
+// contingent's actions plus its mechanic's bonus. BEYOND them, obelisk
 // bonuses grant extra actions: an action is legal only if its full cost is
-// covered by its type's bonus pool (abilities never are).
+// covered by its mechanic's bonus pool (abilities never are).
 // allies: [{cont, remaining, taken, types}] for OTHER contingents still able to
 // attack — enables cross-contingent coordinated attacks where each side pays
-// its share.
+// for its own strikers.
 export function legalActions(state, cont, ledger, bonusPool = {}, allies = null) {
   const acts = [];
   const { config } = state;
   const army = cont.army;
   const limits = turnLimits(state);
-  const remainingBudget = ledger.remaining;
   const afford = (type, cost) => withinLimits(ledger, type, limits)
-    ? cost <= remainingBudget + (bonusPool[type] || 0)
+    ? cost <= ledger.remaining + (bonusPool[type] || 0)
     : cost <= (bonusPool[type] || 0);
-  // Earth power: attacking the earth-holder's territories costs extra.
-  const earthTax = obeliskElementBonus(state, other(army), 'earth');
+  // Earth power: striking the earth-holder's territories costs extra actions.
+  const strike = strikeCost(state, army);
 
   for (const t of cont.terrs) {
     const cell = state.cells[t];
@@ -666,15 +658,13 @@ export function legalActions(state, cont, ledger, bonusPool = {}, allies = null)
     }
 
     // Evolve: combine the two co-located pieces into their sum, if the
-    // sideboard has a piece of that value available.
-    if (cell.pieces.length === 2) {
+    // sideboard has a piece of that value available — once per territory
+    // per turn (evolvesPerTerritory).
+    if (cell.pieces.length === 2 && canEvolveAt(state, t)) {
       const [hi, lo] = cell.pieces;
       const sum = hi + lo;
-      if ((state.sideboard[army][sum] || 0) > 0) {
-        const cost = evolveCostOf(config, hi, lo);
-        if (isFib(cost) && afford('evolve', cost)) {
-          acts.push({ type: 'evolve', at: t, cost });
-        }
+      if ((state.sideboard[army][sum] || 0) > 0 && afford('evolve', 1)) {
+        acts.push({ type: 'evolve', at: t, cost: 1 });
       }
     }
 
@@ -684,19 +674,15 @@ export function legalActions(state, cont, ledger, bonusPool = {}, allies = null)
         const nc = state.cells[n];
         if (nc.army === null || nc.army === army) {
           if (!canAddPiece(config, nc, p)) continue;
-          const cost = moveCost(p, nc, config);
-          if (cost >= 1 && isFib(cost) && afford('move', cost)) {
-            acts.push({ type: 'move', from: t, piece: p, to: n, cost });
-          }
+          if (afford('move', 1)) acts.push({ type: 'move', from: t, piece: p, to: n, cost: 1 });
         } else {
-          // Attack: cost = the attacker's pieceCost (+ earth tax). Pieces below
-          // minAttackValue (scouts by default) cannot attack, and attacking
-          // requires value >= the target territory's total — a weaker attack
-          // could never connect (defenders would simply stand and repel it).
+          // Attack: pieces below minAttackValue (scouts by default) cannot
+          // attack, and attacking requires value >= the target territory's
+          // total — a weaker attack could never connect (defenders would
+          // simply stand and repel it).
           const defSum = nc.pieces.reduce((s, x) => s + x, 0);
-          const cost = pieceCost(config, p) + earthTax;
-          if (p >= (config.minAttackValue ?? 1) && p >= defSum && afford('attack', cost)) {
-            acts.push({ type: 'attack', from: t, piece: p, to: n, cost });
+          if (p >= (config.minAttackValue ?? 1) && p >= defSum && afford('attack', strike)) {
+            acts.push({ type: 'attack', from: t, piece: p, to: n, cost: strike });
           }
         }
       }
@@ -705,8 +691,8 @@ export function legalActions(state, cont, ledger, bonusPool = {}, allies = null)
 
   // Coordinated attacks: pairs of attack-capable pieces striking at once —
   // two different territories (each strike must individually connect) or
-  // one territory jointly (their combined value must connect). One action,
-  // cost = the strikers' pieceCosts summed (+ earth tax per strike).
+  // one territory jointly (their combined value must connect). One action
+  // per striker (plus the earth tax per strike).
   if (config.coordinatedAttacks !== false) {
     const minAtk = config.minAttackValue ?? 1;
     const collectUnits = (terrs) => {
@@ -728,7 +714,6 @@ export function legalActions(state, cont, ledger, bonusPool = {}, allies = null)
       }
       return units;
     };
-    const strikeCost = (p) => pieceCost(config, p) + earthTax;
     const pairUp = (a, b) => {
       for (const ta of a.targets) {
         for (const tb of b.targets) {
@@ -736,7 +721,7 @@ export function legalActions(state, cont, ledger, bonusPool = {}, allies = null)
             { from: a.from, piece: a.piece, to: ta.to },
             { from: b.from, piece: b.piece, to: tb.to },
           ];
-          const cost = strikeCost(a.piece) + strikeCost(b.piece);
+          const cost = 2 * strike;
           if (ta.to === tb.to) {
             // Joint strike: combined value must connect.
             if (a.piece + b.piece >= ta.defSum) acts.push({ type: 'coordAttack', cost, strikes });
@@ -748,36 +733,31 @@ export function legalActions(state, cont, ledger, bonusPool = {}, allies = null)
       }
     };
     const units = collectUnits(cont.terrs);
-    // Pairs within this contingent: the whole cost comes from our budget.
-    for (let i = 0; i < units.length; i++) {
-      for (let j = i + 1; j < units.length; j++) {
-        if (afford('attack', strikeCost(units[i].piece) + strikeCost(units[j].piece))) {
-          pairUp(units[i], units[j]);
-        }
+    // Pairs within this contingent: it pays for both strikers.
+    if (afford('attack', 2 * strike)) {
+      for (let i = 0; i < units.length; i++) {
+        for (let j = i + 1; j < units.length; j++) pairUp(units[i], units[j]);
       }
     }
-    // Cross-contingent pairs: each contingent pays its own striker's share
-    // (pieceCost + earth tax) and spends one of its actions. Contingent footprints
-    // grow mid-turn (captures, moves into an ally's territory), so they can
-    // overlap: territories this contingent already covers are excluded from
-    // the ally's units, or one piece could be paired with itself.
-    if (allies) {
+    // Cross-contingent pairs: each contingent pays for its own striker.
+    // Contingent footprints grow mid-turn (captures, moves into an ally's
+    // territory), so they can overlap: territories this contingent already
+    // covers are excluded from the ally's units, or one piece could be
+    // paired with itself.
+    if (allies && afford('attack', strike)) {
       for (const ally of allies) {
+        if (strike > ally.remaining) continue;
         const allyUnits = collectUnits([...ally.cont.terrs].filter((t) => !cont.terrs.has(t)));
         for (const u of units) {
-          if (!afford('attack', strikeCost(u.piece))) continue;
-          for (const au of allyUnits) {
-            if (strikeCost(au.piece) > ally.remaining) continue;
-            pairUp(u, au);
-          }
+          for (const au of allyUnits) pairUp(u, au);
         }
       }
     }
   }
 
-  // Obelisk abilities: once per controlled obelisk per player-turn,
-  // budget-free (the sacrificed piece is the price), fueled from this contingent.
-  // Not available as bonus-funded extra actions — they respect the limits.
+  // Obelisk abilities: once per controlled obelisk per player-turn, one
+  // action, fueled from this contingent. Not available as bonus-funded
+  // extra actions — they need one of the contingent's own actions.
   for (const a of abilityActions(state, army, cont.terrs)) {
     if (withinLimits(ledger, mechanicOf(a), limits)) acts.push(a);
   }
@@ -832,7 +812,7 @@ export function abilityActions(state, army, cellFilter = null) {
           // prevFib splits (3 → 2+1, 5 → 3+2).
           const enemyTerrs = near.filter((e) => state.cells[e].army === enemy);
           for (const e of enemyTerrs) {
-            acts.push({ type: 'ability', element: 'fire', from: t, fuel, hits: [{ target: e, dmg: fuel }], cost: 0 });
+            acts.push({ type: 'ability', element: 'fire', from: t, fuel, hits: [{ target: e, dmg: fuel }], cost: 1 });
           }
           const fi = FIBS.indexOf(fuel);
           if (fi >= 2) {
@@ -841,7 +821,7 @@ export function abilityActions(state, army, cellFilter = null) {
               for (let j = 0; j < enemyTerrs.length; j++) {
                 if (i === j) continue;
                 acts.push({
-                  type: 'ability', element: 'fire', from: t, fuel, cost: 0,
+                  type: 'ability', element: 'fire', from: t, fuel, cost: 1,
                   hits: [{ target: enemyTerrs[i], dmg: d1 }, { target: enemyTerrs[j], dmg: d2 }],
                 });
               }
@@ -852,7 +832,7 @@ export function abilityActions(state, army, cellFilter = null) {
             const ec = state.cells[e];
             if (ec.army !== enemy) continue;
             for (const v of new Set(ec.pieces)) {
-              if (v <= fuel) acts.push({ type: 'ability', element: 'water', from: t, fuel, target: e, piece: v, cost: 0 });
+              if (v <= fuel) acts.push({ type: 'ability', element: 'water', from: t, fuel, target: e, piece: v, cost: 1 });
             }
           }
         } else if (ob.element === 'air') {
@@ -867,7 +847,7 @@ export function abilityActions(state, army, cellFilter = null) {
           for (const m of near.filter((i) => lone(i, army))) {
             for (const th of near.filter((i) => lone(i, enemy))) {
               acts.push({
-                type: 'ability', element: 'air', from: t, fuel, cost: 0,
+                type: 'ability', element: 'air', from: t, fuel, cost: 1,
                 mine: m, myPiece: state.cells[m].pieces[0], theirs: th, theirPiece: state.cells[th].pieces[0],
               });
             }
@@ -885,7 +865,7 @@ export function abilityActions(state, army, cellFilter = null) {
               const mates = [...oc.pieces];
               mates.splice(oc.pieces.indexOf(p), 1);
               if (!mates.every((m) => fibAdjacent(m, result))) continue;
-              acts.push({ type: 'ability', element: 'earth', from: t, fuel, target: o, piece: p, cost: 0 });
+              acts.push({ type: 'ability', element: 'earth', from: t, fuel, target: o, piece: p, cost: 1 });
             }
           }
         }
@@ -1361,7 +1341,7 @@ export function applyAction(state, army, action, engines, rng) {
       removePiece(state, action.from, action.piece);
       addPiece(state, action.to, army, action.piece);
       emitEvent(state, { type: 'move', army, piece: action.piece, from: action.from, to: action.to });
-      pushLog(state, `${army} moves ${action.piece} ${fmtCell(config, action.from)}→${fmtCell(config, action.to)} (cost ${action.cost})`);
+      pushLog(state, `${army} moves ${action.piece} ${fmtCell(config, action.from)}→${fmtCell(config, action.to)}`);
       return { capturedTerritory: action.to };
     }
     case 'evolve': {
@@ -1372,6 +1352,7 @@ export function applyAction(state, army, action, engines, rng) {
       state.sideboard[army][lo]++;
       state.sideboard[army][sum]--;
       cell.pieces = [sum];
+      (state.evolvedThisTurn ??= []).push(action.at);
       emitEvent(state, { type: 'evolve', army, at: action.at, parts: [hi, lo], result: sum });
       pushLog(state, `${army} evolves ${lo}+${hi}→${sum} at ${fmtCell(config, action.at)}`);
       return {};
@@ -1440,7 +1421,7 @@ function checkElimination(state) {
 
 // Reaction window: after each of the active player's actions, the other army
 // may fire its unused obelisk abilities (any of its pieces as fuel, no
-// budget or action cost). Engines opt in via chooseReaction; loop is
+// action cost). Engines opt in via chooseReaction; loop is
 // bounded by the once-per-element-per-turn ledger.
 export function offerReactions(state, reactor, engines, rng) {
   const eng = engines[reactor];
@@ -1458,9 +1439,48 @@ export function offerReactions(state, reactor, engines, rng) {
   }
 }
 
+// Starts a turn for state.toMove: resets the per-turn ledgers (obelisk
+// abilities fired, territories evolved). Shared with interactive frontends.
+export function beginTurn(state) {
+  state.abilitiesUsedThisTurn = []; // each obelisk ability fires once per turn
+  state.evolvedThisTurn = []; // each territory evolves once per turn
+}
+
+// Pay for an action taken by `slot` (a ledger in `slots`, the turn's ledgers):
+// its own actions first, then its mechanic's obelisk bonus pool; beyond the
+// limits the whole cost comes from the pool. A coordinated attack bills
+// every participating contingent for its own strikers; allies spend their
+// own actions (and claim the attack mechanic). Returns the bonus actions
+// drawn by the acting contingent. Shared with interactive frontends.
+export function payForAction(state, slots, slot, action, bonusPool) {
+  const limits = turnLimits(state);
+  const mech = mechanicOf(action);
+  const within = withinLimits(slot, mech, limits);
+  let share = action.cost;
+  if (action.type === 'coordAttack') {
+    const per = action.cost / action.strikes.length; // 1 + earth tax, priced when offered
+    // A strike from a territory the acting contingent shares with an ally
+    // (overlapping footprints) is billed to the acting one.
+    const own = (st) => slot.cont.terrs.has(st.from);
+    share = per * action.strikes.filter(own).length;
+    for (const s of slots) {
+      if (s === slot) continue;
+      const n = action.strikes.filter((st) => !own(st) && s.cont.terrs.has(st.from)).length;
+      if (n === 0) continue;
+      s.remaining = Math.max(0, s.remaining - per * n);
+      recordAction(s, 'attack', true);
+    }
+  }
+  const drawn = within ? Math.max(0, share - slot.remaining) : share;
+  if (drawn > 0) bonusPool[mech] = (bonusPool[mech] || 0) - drawn;
+  slot.remaining -= share - drawn;
+  recordAction(slot, mech, within);
+  return drawn;
+}
+
 // Plays one full turn for state.toMove: every contingent (snapshotted at turn
-// start) acts within its fib budget and its limits (turnLimits: distinct
-// mechanics, and the action count where one is set).
+// start) takes up to one action per territory it then occupied, of at most
+// two mechanics (turnLimits), plus whatever obelisk bonus actions fund.
 export function playTurn(state, engines, rng) {
   if (state.phase !== 'play') return state;
   const army = state.toMove;
@@ -1469,14 +1489,14 @@ export function playTurn(state, engines, rng) {
   if (checkElimination(state)) return state;
 
   const conts = contingents(state, army);
-  state.abilitiesUsedThisTurn = []; // each obelisk ability fires once per turn
+  beginTurn(state);
 
-  // Obelisk bonus budget pools for this turn, by action type. Army-wide:
+  // Obelisk bonus action pools for this turn, by mechanic. Army-wide:
   // contingents draw from them first-come, and they reset every turn.
   const bonusPool = obeliskBonuses(state, army);
 
   // Loss by immobilization: no contingent has any legal action.
-  const anyLegal = conts.some((c) => legalActions(state, c, newLedger(c), bonusPool).length > 0);
+  const anyLegal = conts.some((c) => legalActions(state, c, newLedger(state, c), bonusPool).length > 0);
   if (!anyLegal) {
     state.phase = 'over';
     state.winner = other(army);
@@ -1495,34 +1515,33 @@ export function playTurn(state, engines, rng) {
       : null;
     if (Array.isArray(chosen)) chosen = chosen.filter((c) => conts.includes(c)).slice(0, limit);
     if (!Array.isArray(chosen) || chosen.length === 0) {
-      // Fallback: strongest contingents that can actually do something.
-      const usable = conts.filter((c) => legalActions(state, c, newLedger(c)).length > 0);
+      // Fallback: the contingents with the most actions that can act.
+      const usable = conts.filter((c) => legalActions(state, c, newLedger(state, c)).length > 0);
       chosen = (usable.length ? usable : conts)
         .slice()
-        .sort((x, y) => y.strength - x.strength)
+        .sort((x, y) => y.terrs.size - x.terrs.size || y.strength - x.strength)
         .slice(0, limit);
     }
     acting = chosen;
     pushLog(state, `${army} first-turn handicap: ${acting.length} of ${conts.length} contingents may act`);
   }
 
-  // Per-contingent limits (the first-turn handicap caps turn-1 actions).
   const limits = turnLimits(state);
 
-  // Shared ledger: cross-contingent coordinated attacks charge every
-  // participating contingent its share of budget and one of its actions.
-  const slots = acting.map(newLedger);
+  // Shared ledgers: cross-contingent coordinated attacks charge every
+  // participating contingent one action per striker of its own.
+  const slots = acting.map((c) => newLedger(state, c));
   for (const slot of slots) {
     // Loop past the limits: obelisk bonuses fund extra actions beyond them
     // (legalActions only offers fully-bonus-funded actions there), so a
-    // contingent can e.g. spawn and evolve, then attack on the fire kicker.
+    // contingent can e.g. spawn and evolve, then attack on the fire bonus.
     while (state.phase === 'play') {
-      const allies = slots.filter((s) => s !== slot && withinLimits(s, 'attack', limits) && s.remaining > 0);
+      const allies = slots.filter((s) => s !== slot && withinLimits(s, 'attack', limits));
       const acts = legalActions(state, slot.cont, slot, bonusPool, allies);
       if (acts.length === 0) break;
       const choice = engines[army].chooseAction(
         state,
-        { army, contingent: slot.cont, remainingBudget: slot.remaining, actionsTaken: slot.taken,
+        { army, contingent: slot.cont, remainingActions: slot.remaining, actionsTaken: slot.taken,
           typesUsed: slot.types, bonusPool },
         acts,
         rng
@@ -1531,47 +1550,13 @@ export function playTurn(state, engines, rng) {
       // Only accept an action from the legal list.
       const match = acts.find((a) => JSON.stringify(a) === JSON.stringify(choice));
       if (!match) break;
-      const mech = mechanicOf(match);
-      const beyondCap = !withinLimits(slot, mech, limits);
       state.eventSeq = (state.eventSeq ?? 0) + 1;
       const res = applyAction(state, army, match, engines, rng);
       if (res.capturedTerritory !== undefined) slot.cont.terrs.add(res.capturedTerritory);
       if (res.captured) for (const c of res.captured) slot.cont.terrs.add(c);
-      // Payment. Coordinated attacks split the bill: every participating
-      // contingent pays its own strikers' share and spends an action.
-      // Bonus pools (attack pool for coordAttacks) top up the acting
-      // contingent; beyond its limits its whole share is bonus-funded.
-      const poolKey = match.type === 'coordAttack' ? 'attack' : match.type;
-      if (match.type === 'coordAttack') {
-        const tax = obeliskElementBonus(state, other(army), 'earth');
-        for (const s of slots) {
-          // A strike from a territory the acting contingent shares with an
-          // ally (overlapping footprints) is billed to the acting one only.
-          const mine = match.strikes.filter((st) => s.cont.terrs.has(st.from) &&
-            (s === slot || !slot.cont.terrs.has(st.from)));
-          if (mine.length === 0) continue;
-          const share = mine.reduce((sum, st) => sum + pieceCost(config, st.piece), 0) + tax * mine.length;
-          if (s === slot) {
-            const drawn = beyondCap ? share : Math.max(0, share - s.remaining);
-            if (drawn > 0) {
-              bonusPool[poolKey] = (bonusPool[poolKey] || 0) - drawn;
-              pushLog(state, `${army} draws ${drawn} obelisk attack budget${beyondCap ? ' (extra action)' : ''}`);
-            }
-            s.remaining -= share - drawn;
-          } else {
-            s.remaining = Math.max(0, s.remaining - share);
-            recordAction(s, 'attack', true);
-          }
-        }
-        recordAction(slot, mech, !beyondCap);
-      } else {
-        const drawn = beyondCap ? match.cost : Math.max(0, match.cost - slot.remaining);
-        if (drawn > 0) {
-          bonusPool[poolKey] = (bonusPool[poolKey] || 0) - drawn;
-          pushLog(state, `${army} draws ${drawn} obelisk ${poolKey} budget${beyondCap ? ' (extra action)' : ''}`);
-        }
-        slot.remaining -= match.cost - drawn;
-        recordAction(slot, mech, !beyondCap);
+      const drawn = payForAction(state, slots, slot, match, bonusPool);
+      if (drawn > 0) {
+        pushLog(state, `${army} draws ${drawn} obelisk ${mechanicOf(match)} bonus action${drawn === 1 ? '' : 's'}`);
       }
       if (checkElimination(state)) return state;
       // The other army may respond with obelisk abilities.

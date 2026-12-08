@@ -12,9 +12,10 @@
 // Interactive play: pick "human" for either army. The advance() driver runs
 // engine placements/turns automatically (with the same animated replay) and
 // pauses whenever it's the human's move. A human turn keeps the exact slots
-// ledger playTurn uses — per-contingent budget, mechanic limit, obelisk bonus
-// pools, first-turn handicap — and executes clicked actions through the same
-// applyAction/offerReactions path, so the rules are identical to sim games.
+// ledger playTurn uses — per-contingent actions (one per territory), mechanic
+// limit, obelisk bonus actions, first-turn handicap — and executes clicked
+// actions through the same applyAction/payForAction/offerReactions path, so
+// the rules are identical to sim games.
 // v1 limits for the human side: retreats and displacements of the enemy's
 // group-advance overflow are auto-planned (greedy's policy), no
 // reaction-window casts on the opponent's turn, and no coordinated
@@ -25,7 +26,7 @@ import {
   playTurn, playGame, applyPlacement, legalPlacements,
   armyStrengthOnBoard, fmtCell, obeliskStatus, legalActions, applyAction,
   contingents, obeliskBonuses, offerReactions, finishTurn, checkGameEnd, other,
-  turnLimits, newLedger, withinLimits, recordAction, mechanicOf,
+  turnLimits, newLedger, payForAction, beginTurn, mechanicOf,
 } from './game.js';
 import { engineFactories, makeEngine } from './engines/index.js';
 import { mulberry32 } from './rng.js';
@@ -285,19 +286,24 @@ async function humanPlace(i) {
 }
 
 // Start a human turn with the same ledger playTurn builds: one slot per
-// contingent (snapshotted now), fib budget = strength, obelisk bonus pools,
-// and the turn-1 handicap on contingent count (and any turn-1 action cap).
+// contingent (snapshotted now), one action per territory, obelisk bonus
+// pools, and the turn-1 handicap on contingent count (and any turn-1 action
+// cap).
 function beginHumanTurn() {
   const army = state.toMove;
   if (checkGameEnd(state)) { render(); advance(); return; }
   const { config } = state;
   const conts = contingents(state, army);
-  state.abilitiesUsedThisTurn = [];
+  beginTurn(state);
   const bonusPool = obeliskBonuses(state, army);
   const limit = state.turn === 1 ? (config.firstTurnContingents ?? Infinity) : Infinity;
   human = {
     army,
-    slots: conts.map(newLedger),
+    slots: conts.map((c) => {
+      const s = newLedger(state, c);
+      s.total = s.remaining; // for the action bar: actions left of total
+      return s;
+    }),
     bonusPool,
     limits: turnLimits(state),
     limit,
@@ -440,8 +446,8 @@ function onTargetClick(i) {
 }
 
 // Execute one human action exactly the way playTurn would: bump the event
-// seq, apply, grow the contingent on captures, pay from budget with obelisk
-// pool top-ups, run the game-end check and the enemy's reaction window,
+// seq, apply, grow the contingent on captures, pay with its actions and
+// obelisk bonus top-ups, run the game-end check and the enemy's reaction window,
 // then animate whatever happened. Stale clicks (mid-animation, or a button
 // outliving the selection it was built for) re-verify against the current
 // legal list and no-op instead of corrupting the ledger.
@@ -453,24 +459,20 @@ async function execHuman(act) {
   }
   const army = human.army;
   clearSelection();
-  const mech = mechanicOf(act);
-  const beyondCap = !withinLimits(slot, mech, human.limits);
   state.eventSeq = (state.eventSeq ?? 0) + 1;
   const before = state.events.length;
   const res = applyAction(state, army, act, engines, rng);
   if (res.capturedTerritory !== undefined) slot.cont.terrs.add(res.capturedTerritory);
   if (res.captured) for (const c of res.captured) slot.cont.terrs.add(c);
-  const drawn = beyondCap ? act.cost : Math.max(0, act.cost - slot.remaining);
+  const drawn = payForAction(state, human.slots, slot, act, human.bonusPool);
   if (drawn > 0) {
-    human.bonusPool[act.type] = (human.bonusPool[act.type] || 0) - drawn;
+    const mech = mechanicOf(act);
     state.log.push({
       turn: state.turn,
-      text: `${army} draws ${drawn} obelisk ${act.type} budget${beyondCap ? ' (extra action)' : ''}`,
+      text: `${army} draws ${drawn} obelisk ${mech} bonus action${drawn === 1 ? '' : 's'}`,
       seq: state.eventSeq,
     });
   }
-  slot.remaining -= act.cost - drawn;
-  recordAction(slot, mech, !beyondCap);
   if (!checkGameEnd(state)) {
     // The other army may respond with obelisk abilities.
     offerReactions(state, other(army), engines, rng);
@@ -783,7 +785,7 @@ function addBtn(parent, label, onclick, cls = null) {
 }
 
 // The interactive prompt panel under the board: what to do next, each
-// contingent's remaining budget/actions, and buttons for the non-click
+// contingent's remaining actions and mechanics, and buttons for the non-click
 // actions (spawn, evolve, abilities, piece choice, end turn).
 function renderActionBar() {
   const bar = $('actionBar');
@@ -809,15 +811,14 @@ function renderActionBar() {
       .filter((t) => state.cells[t].army === human.army)
       .map((t) => fmtCell(cfg, t)).join(' ');
     const usable = slotUsable(s) ? '' : ' (locked by first-turn handicap)';
-    const { maxActions, maxTypes } = human.limits;
+    const { maxTypes } = human.limits;
     const used = [...s.types].join(' + ') || 'none';
     const typeCap = Number.isFinite(maxTypes) ? ` (${s.types.size}/${maxTypes})` : '';
-    const countCap = Number.isFinite(maxActions) ? ` · actions ${s.taken}/${maxActions}` : '';
-    return `[${cells}] budget ${s.remaining} · mechanics ${used}${typeCap}${countCap}${usable}`;
+    return `[${cells}] actions ${s.remaining}/${s.total} left · mechanics ${used}${typeCap}${usable}`;
   });
   const pools = Object.entries(human.bonusPool)
     .filter(([, v]) => v > 0)
-    .map(([k, v]) => `${k}+${v}`).join(' ');
+    .map(([k, v]) => `${k} +${v}`).join(' · ');
 
   let hint;
   if (pending) {
@@ -833,7 +834,7 @@ function renderActionBar() {
   }
   msg.innerHTML =
     `<b class="winner ${human.army}">Your turn (${human.army})</b> — ${hint}` +
-    `<div class="muted">${slotLines.join('<br>')}${pools ? `<br>obelisk pools: ${pools}` : ''}</div>`;
+    `<div class="muted">${slotLines.join('<br>')}${pools ? `<br>obelisk bonus actions: ${pools}` : ''}</div>`;
 
   if (selCell !== null && !pending) {
     const pieces = [...new Set(state.cells[selCell].pieces)].sort((a, b) => b - a);
@@ -844,11 +845,11 @@ function renderActionBar() {
       }
     }
     const spawn = selActs.find((a) => a.type === 'spawn');
-    if (spawn) addBtn(btns, 'spawn scout (cost 1)', () => execHuman(spawn));
+    if (spawn) addBtn(btns, 'spawn scout', () => execHuman(spawn));
     const evolve = selActs.find((a) => a.type === 'evolve');
     if (evolve) {
       const [hi, lo] = state.cells[selCell].pieces;
-      addBtn(btns, `evolve ${lo}+${hi}→${hi + lo} (cost ${evolve.cost})`, () => execHuman(evolve));
+      addBtn(btns, `evolve ${lo}+${hi}→${hi + lo}`, () => execHuman(evolve));
     }
     const seen = new Set();
     for (const a of selActs.filter((x) => x.type === 'ability')) {

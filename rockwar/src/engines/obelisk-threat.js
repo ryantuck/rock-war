@@ -7,11 +7,12 @@
 // position evaluation. For each obelisk the army doesn't control, it plays
 // a greedy simulation on a light copy of the cells: repeatedly commit the
 // affordable plan that most reduces the control deficit (count < 2, value
-// below the first tier, not strictly ahead), under playTurn's budget rules
-// (per contingent: at most 2 mechanics within its strength, spending budget
-// before the type's obelisk pool; past the limit, extra actions fully funded
-// by the pool; abilities only within it). Plans are 1-2 actions aimed at the target
-// obelisk's adjacent territories ("ring"):
+// below the first tier, not strictly ahead), under playTurn's action rules
+// (per contingent: one action per territory, at most 2 mechanics, spending
+// its own actions before the mechanic's obelisk pool; past the limit, extra
+// actions fully funded by the pool; abilities only from its own actions).
+// Plans are 1-2 actions aimed at the target obelisk's adjacent territories
+// ("ring"):
 //   spawn into an own ring cell · move in from 1 or 2 steps away (or along
 //   the ring to spread) · attack an enemy ring cell, from adjacent or after
 //   a move · controlled obelisks' abilities: water bounce, fire damage, air
@@ -34,8 +35,8 @@
 
 import {
   contingents, obeliskBonuses, obeliskTerritories, obeliskStatus, neighbors,
-  canAddPiece, moveCost, isFib, fibAdjacent, other, obeliskElementBonus, FIBS,
-  turnLimits, ELEMENT_ACTIONS, pieceCost,
+  canAddPiece, fibAdjacent, other, obeliskElementBonus, FIBS,
+  turnLimits, ELEMENT_ACTIONS,
 } from '../game.js';
 
 const NONE = Object.freeze({ held: 0, need: Infinity, deficit: Infinity, lethal: false });
@@ -85,14 +86,15 @@ export function obeliskReach(state, army, opts = {}) {
   if (held >= need) return { held, need, deficit: 0, lethal: true };
   if (held < need - (opts.approach ? 2 : 1)) return { held, need, deficit: Infinity, lethal: false };
 
-  // Turn resources: per-contingent action slots and budget, army bonus pools.
+  // Turn resources: per-contingent actions (one per territory), army bonus
+  // pools.
   const conts = contingents(state, army);
   const contOf = new Map();
   conts.forEach((c, k) => { for (const t of c.terrs) contOf.set(t, k); });
   // Next turn's limits (never the first-turn handicap: that turn is over).
   const limits = turnLimits({ config, turn: Math.max(2, state.turn + 1) });
   const pools0 = obeliskBonuses(state, army);
-  const earthTax = obeliskElementBonus(state, enemy, 'earth');
+  const strike = 1 + obeliskElementBonus(state, enemy, 'earth'); // earth tax
   const minAtk = config.minAttackValue ?? 1;
   const scouts0 = state.sideboard[army][1] || 0;
   const used = state.abilitiesUsedThisTurn ?? [];
@@ -118,7 +120,7 @@ export function obeliskReach(state, army, opts = {}) {
     let cells = state.cells.map((c) => ({ army: c.army, pieces: [...c.pieces] }));
     const owner = new Map(contOf);
     const slots = conts.map(() => ({ taken: 0, types: new Set() }));
-    const budget = conts.map((c) => c.strength);
+    const budget = conts.map((c) => c.terrs.size); // actions left
     const pools = { ...pools0 };
     let scouts = scouts0;
     let abilities = [...abilities0];
@@ -126,10 +128,10 @@ export function obeliskReach(state, army, opts = {}) {
     const heldSafe = (cs) => heldIdx.every((h) => statusOn(cs, rings[h], army, tier0).controlled);
 
     // Spend plan for a sequence of steps [{type, cost, ability, mech}] by
-    // contingent c: a step within the contingent's limits (action count,
+    // contingent c: a step within the contingent's limits (an action left,
     // distinct mechanics — an ability counts as its element's mechanic) pays
-    // budget first, then its pool; past them it must be a pool-funded extra
-    // action (never an ability).
+    // its own actions first, then its mechanic's pool; past them it must be
+    // a pool-funded extra action (never an ability).
     function afford(c, steps) {
       if (c === undefined) return null;
       const s = { taken: slots[c].taken, types: new Set(slots[c].types) };
@@ -137,16 +139,15 @@ export function obeliskReach(state, army, opts = {}) {
       const p = { ...pools };
       for (const st of steps) {
         const mech = st.mech ?? st.type;
-        if (s.taken < limits.maxActions && (s.types.has(mech) || s.types.size < limits.maxTypes)) {
+        if (b > 0 && (s.types.has(mech) || s.types.size < limits.maxTypes)) {
           s.taken++; s.types.add(mech);
-          if (st.ability) continue;
-          if (st.cost > b + (p[st.type] || 0)) return null;
+          if (st.cost > b + (st.ability ? 0 : (p[mech] || 0))) return null;
           const fromB = Math.min(b, st.cost);
-          b -= fromB; p[st.type] = (p[st.type] || 0) - (st.cost - fromB);
+          b -= fromB; p[mech] = (p[mech] || 0) - (st.cost - fromB);
         } else {
-          if (st.ability || st.cost > (p[st.type] || 0)) return null;
+          if (st.ability || st.cost > (p[mech] || 0)) return null;
           s.taken++;
-          p[st.type] -= st.cost;
+          p[mech] -= st.cost;
         }
       }
       return { c, slots: s, budget: b, pools: p };
@@ -167,7 +168,7 @@ export function obeliskReach(state, army, opts = {}) {
         if (!pick || rank > pick.rank) pick = { rank, cand, plan, next, nd };
       };
       const canEnter = (i, p) => cells[i].army !== enemy && canAddPiece(config, cells[i], p);
-      const stepCost = (p, i) => { const c = moveCost(p, cells[i], config); return c >= 1 && isFib(c) ? c : 0; };
+      const stepCost = () => 1; // every move is one action
 
       // Spawns into own ring cells.
       if (scouts > 0) {
@@ -202,7 +203,7 @@ export function obeliskReach(state, army, opts = {}) {
               const rc = cells[r];
               if (rc.army === enemy && p >= minAtk && p >= sum(rc.pieces)) {
                 const tie = p === sum(rc.pieces);
-                consider({ cont, steps: [{ type: 'move', cost: c1 }, { type: 'attack', cost: pieceCost(config, p) + earthTax }], tos: tie ? [n] : [n, r],
+                consider({ cont, steps: [{ type: 'move', cost: c1 }, { type: 'attack', cost: strike }], tos: tie ? [n] : [n, r],
                   apply: (cs) => {
                     const out = movePiece(cs, a, n, army, p);
                     return setCell(setCell(out, n, army, removeOne(out[n].pieces, p)), r, army, tie ? [] : [p]);
@@ -215,7 +216,7 @@ export function obeliskReach(state, army, opts = {}) {
             const rc = cells[r];
             if (!ring.has(r) || rc.army !== enemy || p < minAtk || p < sum(rc.pieces)) continue;
             const tie = p === sum(rc.pieces);
-            consider({ cont, steps: [{ type: 'attack', cost: pieceCost(config, p) + earthTax }], tos: tie ? [] : [r],
+            consider({ cont, steps: [{ type: 'attack', cost: strike }], tos: tie ? [] : [r],
               apply: (cs) => setCell(setCell(cs, a, army, removeOne(cs[a].pieces, p)), r, army, tie ? [] : [p]) });
           }
         }
@@ -226,7 +227,7 @@ export function obeliskReach(state, army, opts = {}) {
       // (`pre`: that move — its cost, and the cells after it).
       const castFrom = (ab, fc, F, cont, pre) => {
         // An ability counts as its element's mechanic (fire attack, ...).
-        const abStep = { type: 'ability', mech: ELEMENT_ACTIONS[ab.element], cost: 0, ability: true };
+        const abStep = { type: 'ability', mech: ELEMENT_ACTIONS[ab.element], cost: 1, ability: true };
         const steps = pre ? [{ type: 'move', cost: pre.cost }, abStep] : [abStep];
         const tos = pre ? [fc] : [];
         const base = pre ? pre.apply : (cs) => cs;

@@ -44,14 +44,13 @@ frontend's layout menu or with `--layout`.
 - **Territories** hold at most 2 pieces, which must be fibonacci-adjacent:
   (1,1) (1,2) (2,3) (3,5) (5,8).
 - **Contingents**: contiguous groups of one army's territories act as units.
-  Each turn one spends its strength as budget on fibonacci-valued actions
-  of at most **two mechanics**, as many as the budget pays for (strength 5:
-  move three scouts, then spawn twice).
-- **Costs**: moving into empty territory, attacking, and evolving cost one
-  fibonacci step below the piece involved — soldier 1, chieftain 2,
-  warlord 3, behemoth 5 (for evolve, the piece made). Moving onto your own
-  piece costs the difference (a 5 onto a 3 costs 2); scouts move for 1.
-- **Actions**: *spawn* a scout (1) · *move* · *evolve* a pair into its
+  Each turn one gets **one action per territory** it holds, of at most
+  **two mechanics** (3 territories: spawn, spawn, evolve — but not spawn,
+  evolve, attack).
+- **Costs**: every spawn, move, evolve, attack and ability costs one
+  action; a coordinated attack costs one per striker. A territory evolves
+  at most once per turn.
+- **Actions**: *spawn* a scout · *move* · *evolve* a pair into its
   fibonacci sum (1+2→3, 2+3→5, 3+5→8) · *attack* an adjacent enemy
   territory (scouts can't attack; attacker must be ≥ the territory's
   total) · *coordinated
@@ -66,8 +65,8 @@ frontend's layout menu or with `--layout`.
   concentration the price; weaker defense dies cleanly.
 - **Obelisks**: four elemental obelisks on corner intersections (fire→attack,
   earth→evolve, air→move, water→spawn). Occupying ≥2 adjacent territories
-  with the greatest adjacent value ≥3 grants bonus budget for that mechanic
-  (fibonacci-scaled, can fund extra actions of a third mechanic) and a once-per-turn
+  with the greatest adjacent value ≥3 grants bonus actions of that mechanic
+  (fibonacci-scaled, usable past both limits) and a once-per-turn
   active ability — castable on either player's turn, fueled by sacrificing
   any one of your pieces, and reaching only the territories next to it.
 - **Winning**: eliminate the enemy's board pieces, leave them unable to

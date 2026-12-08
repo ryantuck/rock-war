@@ -43,10 +43,10 @@ scouts; on your turn, click one of your territories to select it (green
 outline = move there, red = attack, with buttons for spawn / evolve /
 obelisk abilities and a piece picker when a territory holds two values),
 then end your turn. The human turn runs through the exact `playTurn`
-machinery — per-contingent fib budgets, the two-mechanic limit, obelisk
-bonus pools funding extra actions, the first-turn handicap (your first action
-locks in your one acting contingent), and the opponent's reaction window
-after each of your actions. v1 limits for the human side: retreats are
+machinery — one action per territory for each contingent, the
+two-mechanic limit, obelisk bonus actions, the first-turn handicap (your
+first action locks in your one acting contingent), and the opponent's
+reaction window after each of your actions. v1 limits for the human side: retreats are
 auto-planned (greedy's stand-on-repels-and-ties policy), you can't cast
 reaction-window abilities on the engine's turn, and coordinated attacks and
 two-territory fire splits aren't offered interactively.
@@ -143,42 +143,34 @@ above are on 4×4.
 - **Territories** hold at most 2 pieces, which must be fibonacci-adjacent:
   (1,1), (1,2), (2,3), (3,5), (5,8).
 - **Contingents**: a maximal contiguous group of one army's territories.
-  Its strength is the sum of its piece values.
-- **Turns**: on your turn, each of your contingents (snapshotted at turn start)
-  takes actions whose fibonacci-valued costs sum to at most the
-  contingent's strength, using **at most 2 mechanics** (spawn, move,
-  evolve, attack) but **any number of actions** of them: strength 5 could
-  move three scouts and then spawn twice. Coordinated attacks are attacks;
-  an obelisk ability counts as its element's mechanic (fire attack, earth
-  evolve, air move, water spawn). Territories a contingent captures or
-  moves into mid-turn count as part of it for its remaining actions.
-  (`maxActionTypesPerContingent` 2; the older rule — 2 actions of any
-  mechanics — is `maxActionsPerContingent: 2` with the mechanic limit
-  off.)
-- **Actions**:
-  - *Spawn* (cost 1): place a scout from the sideboard into one of the
+  Its strength is the sum of its piece values (shown, and used by the
+  turn-limit tiebreak, but no longer a budget).
+- **Turns**: on your turn, each of your contingents (snapshotted at turn
+  start) gets **one action per territory** it occupies: 3 territories, 3
+  actions. Every spawn, move, evolve, attack and obelisk ability costs
+  **one action**; a coordinated attack costs **one per striker**. The
+  actions may use **at most 2 mechanics** (spawn, move, evolve, attack):
+  with 3 actions, spawn + spawn + evolve is fine, spawn + evolve + attack
+  is not. Coordinated attacks are attacks; an obelisk ability counts as
+  its element's mechanic (fire attack, earth evolve, air move, water
+  spawn). Territories a contingent captures or moves into mid-turn count
+  as part of it for its remaining actions, but add no actions until the
+  next turn. (`maxActionTypesPerContingent` 2.)
+- **Actions** (one action each):
+  - *Spawn*: place a scout from the sideboard into one of the
     contingent's territories.
-  - **Rank costs** (`rankCosts`): committing a piece — moving it into an
-    empty territory, attacking with it, or evolving it into being — costs
-    **one fibonacci step below its value**: soldier (2) 1, chieftain (3) 2,
-    warlord (5) 3, behemoth (8) 5. Scouts always move for 1.
-  - *Move* (into empty: rank cost; onto a friendly piece: the value
-    difference; scouts always 1): move a piece to an adjacent empty or
-    friendly territory, respecting the 2-piece / fib-adjacency limits.
-    Examples: a 3 into open territory costs 2; a 5 onto a friendly 3
-    costs 2; a 3 onto a friendly 2 costs 1.
-  - *Evolve* (cost = the result's rank cost, i.e. the larger constituent;
-    configurable): combine the two co-located pieces into their fibonacci
-    sum — 1+1→2 costs 1, 1+2→3 costs 2, 2+3→5 costs 3, 3+5→8 costs 5. Both
-    constituents return to the sideboard; the new piece must be available
-    there.
-  - *Attack* (cost = attacker's rank cost): strike an adjacent enemy
-    territory with one piece. **Scouts cannot attack** (`minAttackValue: 2`),
-    and attacking requires the piece's value to be **≥ the target
-    territory's total** — weaker attacks could never connect, so they are
-    simply illegal.
-  - *Coordinated attack* (one action, cost = the strikers' rank costs
-    summed — 2+2 costs 2, 3+5 costs 5): several of
+  - *Move*: move a piece to an adjacent empty or friendly territory,
+    respecting the 2-piece / fib-adjacency limits.
+  - *Evolve*: combine the two co-located pieces into their fibonacci
+    sum (1+1→2, 1+2→3, 2+3→5, 3+5→8). Both constituents return to the
+    sideboard; the new piece must be available there. **A territory
+    evolves at most once per turn** (`evolvesPerTerritory: 1`): (1,1)→2,
+    spawn, →3 in one territory takes two turns.
+  - *Attack*: strike an adjacent enemy territory with one piece. **Scouts
+    cannot attack** (`minAttackValue: 2`), and attacking requires the
+    piece's value to be **≥ the target territory's total** — weaker
+    attacks could never connect, so they are simply illegal.
+  - *Coordinated attack* (one action per striker): several of
     a contingent's pieces strike **simultaneously** — at different
     territories (each strike must connect on its own) or jointly at one
     (their combined value must connect, and resolves as a single combined
@@ -190,9 +182,8 @@ above are on 4×4.
     scout retreat-to-empty budget stays **per territory**, so the squeeze
     comes from geometry: scouts against a wall have nowhere to go.
     Strikers may come from **different contingents**: each contingent
-    pays its own strikers' share from its budget and spends one of its
-    actions on the assault. `coordinatedAttacks` knob; engines generate
-    pairs.
+    spends one of its own actions per striker it contributes.
+    `coordinatedAttacks` knob; engines generate pairs.
   - *Group advance* (`groupAdvance`): when a joint strike breaks a
     territory, **both strikers move in**. If they can't share it (2+2, 3+3
     and 5+5 aren't fib-adjacent pairs), the smaller **splits into its
@@ -230,8 +221,8 @@ above are on 4×4.
   no combat happens and the attacker advances whole.
 - **First-turn handicap**: on turn 1, the opening player acts with only one
   contingent (their engine chooses which); it plays a normal turn.
-  Tunable via `firstTurnContingents` / `firstTurnActions` (a turn-1 action
-  cap; off by default — see *Two mechanics per contingent* below).
+  Tunable via `firstTurnContingents` / `firstTurnActions` (a turn-1 cap on
+  each contingent's actions; off by default).
 - **Obelisks**: four elemental obelisks — fire (red), earth (green), air
   (yellow), water (blue) — sit on corner points, placed by the layout. On
   grids a corner touches four territories (4×4 partition: [1,1] [3,1]
@@ -241,15 +232,16 @@ above are on 4×4.
   fire → attack, earth → evolve, air → move, water → spawn. An army
   *controls* an obelisk by occupying **at least 2** of its adjacent
   territories with the **strictly greatest** total adjacent piece value of
-  **at least 3**. Control grants bonus budget for that mechanic, scaling
-  fibonacci with adjacent value: ≥3 → +1, ≥5 → +2, ≥8 → +3, ≥13 → +5,
-  ≥21 → +8, … The bonus is an army-wide per-turn pool that refreshes each
-  turn while control holds, and it **breaks the mechanic limit**: a
-  contingent that has used its 2 mechanics may still take extra actions of
-  a third whose full cost is covered by the matching pool — e.g. with fire
-  control, spawn and evolve, then attack on the fire kicker. Extras don't
-  claim their mechanic. (Within the limit, actions spend contingent budget
-  first so the kicker stays available for extras.)
+  **at least 3**. Control grants **bonus actions** of that mechanic,
+  scaling fibonacci with adjacent value: ≥3 → +1, ≥5 → +2, ≥8 → +3,
+  ≥13 → +5, ≥21 → +8, … The bonus is an army-wide per-turn pool that
+  refreshes each turn while control holds, and it **breaks both limits**:
+  a contingent that has used its 2 mechanics, or all its own actions, may
+  still take extra actions of the obelisk's mechanic paid entirely from
+  the pool — e.g. with fire control, spawn and evolve, then attack on the
+  fire bonus. Extras don't claim their mechanic. (Within the limits,
+  actions spend the contingent's own actions first so the bonus stays
+  available for extras.)
 - **Obelisk abilities scale with fervor** — the controller's total adjacent
   value at that obelisk (the same score that sets the bonus tier). Fervor
   caps the **fuel** piece you may spend: fervor 3 permits scout fuel, 5 a
@@ -257,9 +249,11 @@ above are on 4×4.
   bonus tier). The fuel is **any one of your pieces, anywhere on the
   board** — it need not touch the obelisk. Bigger fuel, bigger effect.
   Every ability **sacrifices** its fuel — the piece leaves the game.
-  Abilities cost no budget, count as their element's mechanic, fire once per obelisk per
-  player-turn, and are **local to the place of sacrifice: every target
-  must be in a territory adjacent to the fuel's**:
+  On your own turn an ability costs **one of the fueling contingent's own
+  actions** (bonus actions can't pay for it) and counts as its element's
+  mechanic. Abilities fire once per obelisk per player-turn, and are
+  **local to the place of sacrifice: every target must be in a territory
+  adjacent to the fuel's**:
   - *fire*: deal **F damage to adjacent enemy territories**, splittable across up to
     prevFib(F) of them — a chieftain deals 3 damage to 2 territories, a
     warlord 5 damage to 3. Each hit removes its damage from the
@@ -277,8 +271,8 @@ above are on 4×4.
     into a warlord), drawn from the sideboard, no co-location needed.
   Abilities can also be cast **on the opponent's turn**: after each action
   the active player takes, the other army gets a reaction window and may
-  fire any of its unused abilities (no budget or action cost — just the
-  fuel piece). The once-per-obelisk ledger is per player-turn, so an
+  fire any of its unused abilities (no action cost — just the fuel
+  piece). The once-per-obelisk ledger is per player-turn, so an
   element can fire once during your turn and once as a reaction during
   theirs. Disable everything with `obeliskAbilities: false`.
 - **Obelisk passive powers**: while control holds, obelisks also project
@@ -287,8 +281,8 @@ above are on 4×4.
     is increased by the air bonus.
   - *water*: your pieces that would die in combat **return to your
     sideboard** instead of leaving the game.
-  - *earth*: attacking your territories costs the attacker its usual cost
-    **plus the earth bonus**.
+  - *earth*: each strike on your territories costs the attacker **the
+    earth bonus in extra actions** (1 + bonus per striker).
   Disable with `obeliskPowers: false`.
 - **Winning**: eliminate all enemy pieces from the board, leave the enemy
   with no legal action on their turn, or **control every obelisk
@@ -310,25 +304,23 @@ box or via `--config file.json` on the CLI:
 
 | Knob | Default | The call that was made |
 |---|---|---|
-| `maxActionTypesPerContingent` | 2 | "two types of actions" read literally: *at most two distinct mechanics per contingent per turn*, any number of actions within the budget (null = no limit) |
-| `maxActionsPerContingent` | null | cap on the number of actions per contingent per turn; the older reading was 2 (with the mechanic limit null) |
-| budget | ≤ strength | action costs sum *up to* strength (exact sums are usually impossible with 2 fib values) |
-| `rankCosts` | `true` | moving into empty territory and attacking cost one fibonacci step below the piece's value (2→1, 3→2, 5→3, 8→5); `false` = the piece's full value (the older costs) |
-| `evolveCost` | `'larger'` | the larger constituent — one step below the result, matching rank costs; also `'smaller'` (the older default) and `'result'` |
+| actions | 1 per territory | each contingent gets one action per territory it occupies at turn start; every action costs one, a coordinated attack one per striker (replaced strength budgets and fibonacci costs) |
+| `maxActionTypesPerContingent` | 2 | "two types of actions" read literally: *at most two distinct mechanics per contingent per turn*, any number of actions of them (null = no limit) |
+| `evolvesPerTerritory` | 1 | evolves a single territory may host per turn (null = no limit) |
 | `scoutRetreatBudget` | 1 | read as *1 scout per attack* may flee to an empty territory |
 | `combatRule` | `'devolve'` | attacker devolves through stiff defense; also `'margin'` (dies on exact tie), `'mutual'` (always dies), `'attacker-survives'` (never dies) |
 | `devolveThreshold` | 0.5 | devolution triggers when defense > this fraction of the attacker |
 | `firstTurnContingents` | 1 | contingents the opening player may act with on turn 1 (0 = skip turn 1, null = no handicap) |
-| `firstTurnActions` | null | actions per contingent on turn 1 (null = a normal turn; 2 was the default under the two-action rule) |
+| `firstTurnActions` | null | cap on each contingent's actions on turn 1 (null = a normal turn, one per territory) |
 | `groupAdvance` | `true` | a joint strike that breaks a territory moves both strikers in; a pair that can't share splits its smaller striker on arrival and the enemy displaces the leftover one step (`false`: only the largest striker moves in, stiff defense devolves every striker in place) |
 | `minAttackValue` | 2 | minimum piece value that may attack — scouts can't (1 = anyone can) |
 | `layout` | `4x4-partition` | named board layout: supplies `width`/`height`, `obelisks`, `initialScouts`, `placementStacking`; other keys apply on top |
 | `obelisks` | per layout | element + corner position per obelisk; empty array disables them |
 | `obeliskAbilities` | `true` | controlled obelisks grant their active ability |
-| `obeliskPowers` | `true` | passive auras: air retreat budget, water combat saves, earth attack tax |
+| `obeliskPowers` | `true` | passive auras: air retreat allowance, water combat saves, earth attack tax (extra actions per strike) |
 | `obeliskVictory` | `true` | controlling `obeliskVictoryCount` obelisks simultaneously wins immediately |
 | `obeliskVictoryCount` | null | obelisks needed for the instant win (null = all of them; the older rule was 3) |
-| `obeliskTiers` | 3/5/8/13/21/34 | adjacent-value thresholds granting +1/+2/+3/+5/+8/+13 bonus budget |
+| `obeliskTiers` | 3/5/8/13/21/34 | adjacent-value thresholds granting +1/+2/+3/+5/+8/+13 bonus actions |
 | destroyed pieces | removed | destroyed pieces leave the game entirely (they do *not* return to the sideboard) |
 | capture on retreat | yes | if all defenders retreat, the attacker advances into the vacated territory |
 | simultaneous wipe | draw | mutual destruction can empty both boards at once → draw |
@@ -368,8 +360,9 @@ box or via `--config file.json` on the CLI:
   distance in a 3–6 action turn. `obeliskReach(state, army)` estimates
   whether it can finish next turn — a greedy simulation of spawns, moves
   (1–2 steps), attacks (direct or after a move) and controlled abilities
-  into the target obelisk's territories, under playTurn's budget, mechanic-limit and
-  bonus-pool rules, never breaking an obelisk already held. No state
+  into the target obelisk's territories, under playTurn's action,
+  mechanic-limit and bonus-pool rules, never breaking an obelisk already
+  held. No state
   cloning (~140µs). Against a real-rules search of the next turn it raised
   no false alarms and caught 97% of finishes. The evaluator charges
   `obeliskLethal` (300) for an enemy finish, fading to 50% / 25% / 10% when
@@ -709,6 +702,10 @@ mirror, 150 per planner-obelisk mirror. "Joint" = joint strikes per game;
 
 *[AI - Claude]: Two-mechanic limit — simulation findings*
 
+*The two-mechanic limit still applies, but the strength budget described
+here was replaced by one action per territory — see* Territory actions
+*below.*
+
 A contingent's turn used to be at most 2 actions of any mechanics. Now it
 is any number of actions of at most 2 mechanics, paid from its strength.
 Strength 5 could move three scouts, then spawn twice. Obelisk bonuses
@@ -783,6 +780,9 @@ extras could pass 2. Seat A = A's share of decided games.
 ## Rank costs (`rankCosts`, `evolveCost: 'larger'`)
 
 *[AI - Claude]: Rank costs — simulation findings*
+
+*Superseded: rank costs were removed with the budgets. Every action now
+costs one action — see* Territory actions *below.*
 
 Moving into an empty territory, attacking and evolving now cost one
 fibonacci step below the piece involved (for evolve, the piece made):
@@ -940,6 +940,90 @@ games reaching `maxTurns`; turns are medians.
   decided). Under unlimited actions the search often runs out of budget
   (97 of 153 positions undecided), so these counts cover the easier
   positions.
+
+## Territory actions (budgets removed)
+
+*[AI - Claude]: Territory actions — simulation findings*
+
+Strength budgets and fibonacci costs are gone. Each contingent gets **one
+action per territory** it occupies when the turn starts, and every action
+costs one: spawn, move, evolve, attack, and an obelisk ability cast on
+your own turn. A coordinated attack costs one action per striker (each
+contingent pays for its own). The two-mechanic limit stays: with 3
+actions, spawn + spawn + evolve is legal, spawn + evolve + attack is not.
+A territory evolves at most once per turn (`evolvesPerTerritory: 1`).
+Obelisk control grants **bonus actions** of its mechanic at the old tiers
+(+1 / +2 / +3 / +5 / +8), and they still fund extras past either limit.
+Two translations were judgment calls: earth's aura now costs the attacker
+its bonus in **extra actions per strike**, and an ability must use one of
+the contingent's own actions (bonus actions can't pay for it). Reactions
+on the enemy's turn stay free.
+
+Code: knobs `rankCosts`, `evolveCost` and `maxActionsPerContingent` are
+gone, as are `pieceCost`, `moveCost` and `evolveCostOf`. New exports:
+`contingentActions`, `strikeCost`, `canEvolveAt`, `beginTurn` and
+`payForAction` (the frontend's human turn uses the last two).
+`newLedger(state, cont)` takes the state, and the engine context's
+`remainingBudget` is now `remainingActions`.
+
+Old → new, same seeds, seats swapped; "Cap" = games reaching `maxTurns`;
+turns are medians.
+
+| Matchup | Layout | Obelisk wins | Cap | Draws | Seat A | Median turns | Abilities per game |
+|---|---|---|---|---|---|---|---|
+| greedy mirror (400) | 4x4-partition | 0 → 0% | 14.5 → 30.5% | 7.0 → 12.3% | 54.8 → 55.0% | 15 → 19 | 4.7 → 3.6 |
+| lookahead mirror (400) | 4x4-partition | 3.8 → 2.3% | 6.8 → 9.3% | 2.0 → 5.3% | 52.3 → 50.9% | 15 → 20 | 8.0 → 6.7 |
+| planner-obelisk mirror (200) | 4x4-partition | 4.0 → 5.0% | 3.5 → 3.0% | 1.0 → 1.5% | 52.5 → 50.8% | 13 → 17 | 9.0 → 7.0 |
+| planner-obelisk vs lookahead (200) | 4x4-partition | 5.5 → 5.5% | 6.5 → 5.0% | 2.0 → 3.0% | 51.0 → 52.1% | 14 → 19 | 8.4 → 7.0 |
+| lookahead vs greedy (200) | 4x4-partition | 3.0 → 5.5% | 6.0 → 4.0% | 3.0 → 2.0% | 50.0 → 51.5% | 11 → 14 | 5.6 → 4.6 |
+| lookahead mirror (200) | hex13 | 0.5 → 0% | 6.5 → 14.5% | 4.5 → 15.0% | 45.0 → 50.6% | 14 → 20 | 7.6 → 6.1 |
+| lookahead mirror (200) | 5x5-classic | 11.0 → 9.0% | 45.5 → 45.5% | 0.5 → 3.5% | 44.2 → 38.9% | 64 → 54 | 8.1 → 7.2 |
+| lookahead mirror (200) | 4x4-diamond | 17.5 → 31.0% | 3.5 → 4.0% | 3.5 → 5.5% | 47.7 → 49.7% | 10 → 12 | 4.2 → 3.1 |
+
+- **Fewer actions, longer games.** The lookahead mirror takes 2.6
+  actions per army-turn on 4×4, down from 3.5 (hex13 3.3 → 2.4). An army
+  gets about 4 actions in the opening (two contingents, ~4 territories),
+  2.8 in turns 7–20 and 2.1 after that. Medians grow 3–6 turns on 4×4 and
+  hex13. An army that consolidates into a few big pieces gets few
+  actions, so finishing a won game takes longer.
+- **The evolve limit isn't the cause.** With `evolvesPerTerritory: null`
+  the lookahead mirror's mean length barely moves (4×4 38.2 → 36.4
+  turns, hex13 46.9 → 45.9). The territory count is what slows games.
+- **More draws and turn-cap finishes**, most on hex13 (draws 4.5 → 15%;
+  18 of the 30 draws end dead even at the cap) and in the greedy mirror
+  (cap 14.5 → 30.5%). 5×5 classic still stalls (cap 45.5%, unchanged).
+- **Seat balance holds.** The 4×4 search mirrors sit at 51–52% A, and
+  hex13 moves to even (45 → 51%). The first-turn handicap (one acting
+  contingent) still fits. 5×5 still favors B (44 → 39% A, ~1.5 SE).
+- **Obelisks weigh more.** Bonus actions add 1.6–1.8 actions per
+  army-turn (lookahead mirror, 4×4 and hex13) on a base of 2–4, where
+  bonus budget used to top up a much larger strength. Obelisk wins on
+  4x4-diamond nearly double (17.5 → 31%). Elsewhere they stay rare under
+  the all-obelisk victory.
+- **Fewer abilities.** An ability now costs an action: casts per game
+  fall 11–26%, and abilities drop from 4% to 2% of lookahead's actions.
+- **Action mix** (lookahead mirror, 4×4, share of actions): move
+  46 → 54%, spawn 29 → 24%, evolve 15 → 14%, attack 4 → 4%, ability
+  4 → 2%, coordinated attack 2 → 1%. A 5 now moves for the same price as
+  a scout, so big pieces reposition more. Coordinated attacks cost two
+  actions and get rarer.
+- **Skill still separates; planning gains less.** Lookahead vs greedy
+  91.0 → 93.5%. Planner-obelisk vs lookahead 66 → 65%. Planner vs
+  lookahead (200 games) 78.5 → 62.5%: with every action priced at one,
+  there is likely less budget arithmetic for a beam search to exploit.
+  Round robin on 4x4-partition (40 games per pairing, ±3 pts is noise),
+  against the local-abilities run: planner-obelisk 79.2 → 76.7%, planner
+  76.6 → 73.6%, lookahead-obelisk 59.4 → 61.7%, lookahead 56.7 → 57.7%,
+  tempo 61.7 → 57.0%, turtle 53.9 → 54.5%, aggro 45.2 → 50.0%, greedy
+  17.0 → 18.4%, random 0.3 → 0.3%. Draws 1.8 → 3.1%. Aggro's gain
+  (+4.8 pts) and tempo's drop (−4.7) are the largest shifts.
+- **Engine changes.** Lookahead's threat term counts the enemy's
+  next-turn actions (territories plus the fire bonus) instead of its
+  strength; the obelisk-reach estimate simulates one action per
+  territory; the first-turn contingent choice prefers the most
+  territories. No new guards were needed. The earth translation (extra
+  actions per strike) wasn't measured on its own.
+- The layout tables at the top were measured under the old rules.
 
 ## Current observations (300-game matchups, seats swapped, 5×5, devolve combat)
 
