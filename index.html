@@ -508,37 +508,34 @@
           <span class="tr A"><i class="pc A v8">8</i><i class="pc A v5">5</i></span>
         </div>
         <ul>
-          <li>A <b>contingent</b> is a connected group of your territories. Its <b>strength</b>
-          is the total value of its pieces.</li>
+          <li>A <b>contingent</b> is a connected group of your territories. It gets one
+          <b>action</b> per territory.</li>
         </ul>
-        <div class="strip" role="img" aria-label="Example: territories holding 2 and 1, then 1, form a contingent of strength 4. Past an empty territory, a lone 3 is a second contingent of strength 3.">
-          <span class="grp"><span><span class="tr A"><i class="pc A v2">2</i><i class="pc A v1">1</i></span><span class="tr A"><i class="pc A v1">1</i></span></span><em>strength 4</em></span>
+        <div class="strip" role="img" aria-label="Example: territories holding 2 and 1, then 1, form a contingent with 2 actions. Past an empty territory, a lone 3 is a second contingent with 1 action.">
+          <span class="grp"><span><span class="tr A"><i class="pc A v2">2</i><i class="pc A v1">1</i></span><span class="tr A"><i class="pc A v1">1</i></span></span><em>2 actions</em></span>
           <span class="grp"><span><span class="tr empty"></span></span><em>&nbsp;</em></span>
-          <span class="grp"><span><span class="tr A"><i class="pc A v3">3</i></span></span><em>strength 3</em></span>
+          <span class="grp"><span><span class="tr A"><i class="pc A v3">3</i></span></span><em>1 action</em></span>
         </div>
         <ul class="fine">
-          <li>Contingents and their strengths are fixed when your turn starts.</li>
+          <li>Contingents and their actions are fixed when your turn starts.</li>
           <li>A territory that a contingent moves into or captures joins it for the rest of the
-          turn.</li>
+          turn, but adds no actions until the next.</li>
         </ul>
       </section>
 
       <section class="blk full">
         <h3>Your turn</h3>
-        <p>Each of your contingents spends its strength as budget, on actions of at most
-        <b>2 mechanics</b> — as many of them as the budget pays for. Strength 5 could move
-        three scouts, then spawn twice. An ability counts as its obelisk's mechanic.</p>
-        <p>A piece's <b>rank cost</b> is one step down the fibonacci ladder from its value:
-        soldier 1, chieftain 2, warlord 3, behemoth 5.</p>
+        <p>Each of your contingents takes <b>one action per territory</b> it holds, using at
+        most <b>2 mechanics</b>. Every action costs one. With 3 territories: spawn, spawn,
+        evolve is fine; spawn, evolve, attack is not. An ability counts as its obelisk's
+        mechanic.</p>
         <div class="rows">
-          <div class="row"><div class="k">Spawn</div><div class="c">cost 1</div>
+          <div class="row"><div class="k">Spawn</div><div class="c">1 action</div>
             <div class="v">Add a scout from your sideboard to one of the contingent's
             territories.</div></div>
-          <div class="row"><div class="k">Move</div>
-            <div class="c">into empty: rank cost · onto your own piece: the gap · scouts always 1</div>
-            <div class="v">Step a piece into an adjacent empty or friendly territory. A 3 into
-            empty costs 2. A 5 onto your own 3 costs 2.</div></div>
-          <div class="row"><div class="k">Evolve</div><div class="c">cost = rank cost of the piece made</div>
+          <div class="row"><div class="k">Move</div><div class="c">1 action</div>
+            <div class="v">Step a piece into an adjacent empty or friendly territory.</div></div>
+          <div class="row"><div class="k">Evolve</div><div class="c">1 action · once per territory per turn</div>
             <div class="v">Merge a territory's pair into one piece worth their sum.
               <div class="evo" role="img" aria-label="1 plus 1 makes 2, 2 plus 1 makes 3, 3 plus 2 makes 5, 5 plus 3 makes 8">
                 <span><i class="pc A v1">1</i>+<i class="pc A v1">1</i>→<i class="pc A v2">2</i></span>
@@ -546,24 +543,23 @@
                 <span><i class="pc A v3">3</i>+<i class="pc A v2">2</i>→<i class="pc A v5">5</i></span>
                 <span><i class="pc A v5">5</i>+<i class="pc A v3">3</i>→<i class="pc A v8">8</i></span>
               </div></div></div>
-          <div class="row"><div class="k">Attack</div><div class="c">cost = the attacker's rank cost</div>
+          <div class="row"><div class="k">Attack</div><div class="c">1 action</div>
             <div class="v">A warrior strikes an adjacent enemy territory. Its value must be at
             least the territory's total. Scouts can't attack.</div></div>
           <div class="row"><div class="k">Coordinated attack</div>
-            <div class="c">cost = both strikers' rank costs</div>
-            <div class="v">Two warriors strike in one action: at two territories, each strong
+            <div class="c">1 action per striker</div>
+            <div class="v">Two warriors strike at once: at two territories, each strong
             enough alone, or together at one, with combined value at least its total.</div></div>
         </div>
         <ul class="fine">
           <li><b>Turn 1:</b> the opening player acts with only one contingent.</li>
           <li><b>Spawn</b> needs room under the pair rule: a territory holding a lone scout or a
           lone soldier.</li>
-          <li><b>Move</b> obeys the pair rule. Moving onto your own piece costs the gap in value,
-          so it's never dearer than moving into empty ground.</li>
+          <li><b>Move</b> obeys the pair rule.</li>
           <li><b>Evolve</b> returns both pieces to your sideboard, and the new piece must be
-          available there.</li>
-          <li><b>Coordinated attack</b> across two contingents: each pays for its own striker and
-          uses one of its actions.</li>
+          available there. A territory evolves at most once per turn.</li>
+          <li><b>Coordinated attack</b> across two contingents: each spends one action on its own
+          striker.</li>
         </ul>
       </section>
 
@@ -634,9 +630,9 @@
         </div>
         <div class="duo">
           <div class="rows two">
-            <div class="row"><div class="k">Bonus budget</div>
-              <div class="v">Extra budget for the obelisk's action. It can also pay for
-              <b>extra actions</b> of a third mechanic.</div></div>
+            <div class="row"><div class="k">Bonus actions</div>
+              <div class="v">Extra actions of the obelisk's mechanic. They can be taken even as a
+              <b>third mechanic</b>.</div></div>
             <div class="row"><div class="k">Ability</div>
               <div class="v">Sacrifice any one of your pieces, anywhere on the board, as
               <b>fuel</b>, of value F. The effect reaches only the territories adjacent to the
@@ -648,7 +644,7 @@
           <div class="scroll">
             <table class="tiers">
               <tr><th>Fervor</th><td>3+</td><td>5+</td><td>8+</td><td>13+</td><td>21+</td></tr>
-              <tr><th>Bonus budget</th><td>+1</td><td>+2</td><td>+3</td><td>+5</td><td>+8</td></tr>
+              <tr><th>Bonus actions</th><td>+1</td><td>+2</td><td>+3</td><td>+5</td><td>+8</td></tr>
               <tr><th>Largest fuel</th><td><i class="pc A v1">1</i></td><td><i class="pc A v2">2</i></td><td><i class="pc A v3">3</i></td><td><i class="pc A v5">5</i></td><td><i class="pc A v8">8</i></td></tr>
             </table>
           </div>
@@ -672,8 +668,8 @@
               next to it, if the two could legally pair. Sacrifice a 2 and the 3 next door
               becomes a 5.</dd>
               <dt>Aura</dt>
-              <dd>Attacks on your territories cost the attacker its usual cost plus your
-              earth bonus.</dd>
+              <dd>Each strike on your territories costs the attacker extra actions: your earth
+              bonus.</dd>
             </dl>
           </article>
           <article class="el air">
@@ -700,12 +696,12 @@
           </article>
         </div>
         <ul class="fine">
-          <li><b>Bonus budget</b> is shared by your whole army and refills every turn.
-          Contingents spend their own strength first. An extra action of a third mechanic must be
-          paid for entirely from the bonus.</li>
-          <li><b>An ability on your turn</b> counts as its obelisk's mechanic for the fueling
-          contingent (fire attack, earth evolve, air move, water spawn) and costs no budget. It
-          can't be taken as an extra action.</li>
+          <li><b>Bonus actions</b> are shared by your whole army and refill every turn.
+          Contingents spend their own actions first. An action of a third mechanic, or one past a
+          contingent's own actions, must come entirely from the bonus.</li>
+          <li><b>An ability on your turn</b> costs one of the fueling contingent's own actions and
+          counts as its obelisk's mechanic (fire attack, earth evolve, air move, water spawn).
+          Bonus actions can't pay for it.</li>
           <li><b>An ability on the enemy's turn</b> is free. After each enemy action you may fire
           any ability not yet used that turn.</li>
           <li><b>Fuel</b> doesn't have to touch the obelisk. Its largest allowed value comes

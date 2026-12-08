@@ -10,7 +10,7 @@ import {
   legalPlacements, legalActions, applyAction, contingents, neighbors,
   other, armyPieceCount, armyStrengthOnBoard, canAddPiece, obeliskBonuses,
   obeliskStatus, obeliskElementBonus, combatRuleOf,
-  cellDistance, turnLimits, withinLimits, mechanicOf, pieceCost,
+  cellDistance, turnLimits, withinLimits, mechanicOf,
 } from '../game.js';
 import { obeliskReach } from './obelisk-threat.js';
 import { choosePlacement } from './placement.js';
@@ -21,15 +21,15 @@ const DEFAULT_WEIGHTS = {
   fighting: 4,      // per point of attack-capable board material (>= minAttackValue)
   territory: 1.5,   // per occupied territory difference
   obeliskHold: 5,   // per point of held bonus — control is an annuity, it
-                    // pays budget every turn it's held
+                    // pays bonus actions every turn it's held
   obeliskProgress: 0.5, // per point of adjacency-margin toward each obelisk,
                     // so partial progress (first cell, more value) pays too
   obeliskFoothold: 2,   // having the 2-territory foothold at an obelisk
   obeliskCount: 5,      // quadratic pressure toward the control-all victory
   obeliskFadeAt: 12, // OUR obelisk terms reach full value only while the
                     // enemy has at least this much deployable strength —
-                    // budget annuities are worthless against a nearly-dead
-                    // opponent (the enemy's terms never fade)
+                    // bonus-action annuities are worthless against a
+                    // nearly-dead opponent (the enemy's terms never fade)
   obeliskLethal: 300, // the enemy can complete an obelisk victory on its next
                     // turn (scaled down when it's a few units short — reachCurve)
   obeliskSetup: 60, // we could complete an obelisk victory on our next turn
@@ -46,11 +46,11 @@ const DEFAULT_WEIGHTS = {
   advance: 1.2,     // pull toward the enemy (avg distance, negated)
   spawnLock: 15,    // penalty for scouts being permanently entombed
   spawnTempo: 6,    // milder penalty when spawning is one unlocking move away
-  costPenalty: 0.3, // budget spent is tempo spent
+  costPenalty: 0.3, // per action spent (a coordinated attack spends two)
   passMarginActions: 2, // ...but only for a contingent's first this-many
                     // actions each turn; past them an action must genuinely
-                    // improve the position. Turns aren't capped at 2 actions
-                    // any more, and a per-action allowance compounds: an
+                    // improve the position. A contingent gets one action per
+                    // territory, and a per-action allowance compounds: an
                     // army could slide downhill one tolerable step at a time.
   passMargin: -3,   // act unless clearly harmful — passing doesn't freeze the
                     // game, the opponent moves next, so idling has real cost
@@ -190,18 +190,20 @@ function maxAttackThreat(state, enemy, W) {
   const rule = combatRuleOf(config);
   const minAtk = config.minAttackValue ?? 1;
   const pool = obeliskBonuses(state, enemy);
-  // Earth taxes the enemy's attacks on us; water halves what a loss costs us
-  // (our fallen pieces return to the sideboard instead of dying).
-  const earthTax = obeliskElementBonus(state, other(enemy), 'earth');
+  // Earth taxes the enemy's strikes on the defender (extra actions per
+  // strike); water halves what a loss costs (fallen pieces return to the
+  // sideboard instead of dying).
+  const strike = 1 + obeliskElementBonus(state, other(enemy), 'earth');
   const waterScale = obeliskElementBonus(state, other(enemy), 'water') > 0 ? 0.5 : 1;
   let best = 0;
   for (const cont of contingents(state, enemy)) {
-    const budget = cont.strength + (pool.attack || 0);
+    // Next turn's actions: one per territory, plus the fire bonus.
+    if (strike > cont.terrs.size + (pool.attack || 0)) continue;
     for (const t of cont.terrs) {
       const cell = state.cells[t];
       if (cell.army !== enemy) continue;
       for (const p of new Set(cell.pieces)) {
-        if (p < minAtk || pieceCost(config, p) + earthTax > budget) continue;
+        if (p < minAtk) continue;
         for (const n of neighbors(config, t)) {
           const nc = state.cells[n];
           if (!nc.army || nc.army === enemy) continue;
@@ -239,7 +241,7 @@ function evaluate(state, me, W) {
   score += W.fighting * (fightingStrength(state, me) - fightingStrength(state, enemy));
   score += W.territory * (territoryCount(state, me) - territoryCount(state, enemy));
   // Our obelisk annuities fade as the enemy fades — against a nearly-dead
-  // opponent, holding budget bonuses must never outbid finishing the game.
+  // opponent, holding obelisk bonuses must never outbid finishing the game.
   // The enemy's never fade: a thin army can still win on obelisks.
   const og = obeliskGradient(state, me, W);
   score += Math.min(1, enemyDep / W.obeliskFadeAt) * og.mine - og.theirs;
@@ -275,7 +277,7 @@ function passBaseline(state, ctx, W) {
 
 // Undo guard. Turns aren't capped at two actions, and a one-ply score can
 // rank a step and its reversal both acceptable — the engine then spends its
-// budget walking a piece out and back. Track this turn's moves per engine
+// actions walking a piece out and back. Track this turn's moves per engine
 // and drop candidates that exactly reverse one (same piece value, swapped
 // ends). Keyed by game state + turn, so it resets every turn.
 function makeUndoGuard() {
@@ -345,7 +347,7 @@ export function makePlannerEngine(opts = {}) {
     name: 'planner',
 
     chooseAction(state, ctx, acts, rng) {
-      const { army, contingent, remainingBudget, actionsTaken, typesUsed, bonusPool } = ctx;
+      const { army, contingent, remainingActions, actionsTaken, typesUsed, bonusPool } = ctx;
       const limits = turnLimits(state);
       const baseline = passBaseline(state, ctx, W);
       acts = guard.filter(state, acts);
@@ -359,12 +361,15 @@ export function makePlannerEngine(opts = {}) {
         // An air swap plants our piece in the enemy's old cell — treat it as
         // part of the contingent so follow-up actions can come from there.
         if (action.type === 'ability' && action.element === 'air') nextTerrs.add(action.theirs);
-        const poolKey = action.type === 'coordAttack' ? 'attack' : action.type;
+        // Same payment as payForAction: own actions first, then the
+        // mechanic's bonus pool; beyond the limits, all from the pool.
+        // (A cross-contingent strike is billed whole to this contingent —
+        // a conservative approximation.)
         const nextPool = { ...pool };
         const mech = mechanicOf(action);
-        const beyond = !withinLimits({ taken, types }, mech, limits);
+        const beyond = !withinLimits({ remaining, taken, types }, mech, limits);
         const drawn = beyond ? action.cost : Math.max(0, action.cost - remaining);
-        if (drawn > 0) nextPool[poolKey] = (nextPool[poolKey] || 0) - drawn;
+        if (drawn > 0) nextPool[mech] = (nextPool[mech] || 0) - drawn;
         const spent = spentSoFar + action.cost;
         return {
           state: clone,
@@ -380,7 +385,7 @@ export function makePlannerEngine(opts = {}) {
       };
 
       let beamStates = acts.map((a) =>
-        step(state, contingent.terrs, remainingBudget, actionsTaken, typesUsed ?? new Set(), bonusPool, a, 0, null)
+        step(state, contingent.terrs, remainingActions, actionsTaken, typesUsed ?? new Set(), bonusPool, a, 0, null)
       );
       if (beamStates.length === 0) return null;
       beamStates.sort((x, y) => y.score - x.score);
@@ -391,7 +396,7 @@ export function makePlannerEngine(opts = {}) {
         const next = [];
         for (const b of beamStates) {
           if (b.state.phase !== 'play') continue;
-          const contLike = { army, terrs: b.terrs, strength: b.remaining };
+          const contLike = { army, terrs: b.terrs };
           const followups = legalActions(b.state, contLike, { remaining: b.remaining, taken: b.taken, types: b.types }, b.pool);
           for (const a of followups.slice(0, expand)) {
             next.push(step(b.state, b.terrs, b.remaining, b.taken, b.types, b.pool, a, b.spent, b.first));
@@ -478,8 +483,10 @@ export function makeLookaheadEngine(opts = {}) {
       return best;
     },
 
+    // First-turn handicap: act with the contingent(s) holding the most
+    // actions (territories), then the strongest.
     chooseContingents(state, conts, limit, rng) {
-      return [...conts].sort((a, b) => b.strength - a.strength).slice(0, limit);
+      return [...conts].sort((a, b) => b.terrs.size - a.terrs.size || b.strength - a.strength).slice(0, limit);
     },
   };
 }

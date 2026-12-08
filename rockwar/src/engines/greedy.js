@@ -30,7 +30,7 @@ const DEFAULT_WEIGHTS = {
   spawn: 8,
   spawnDecayTurns: 30,  // spawning matters less as the game goes on...
   spawnFloor: 3,        // ...but board presence never stops mattering
-  costPenalty: 0.5,     // mild preference for cheaper actions
+  costPenalty: 0.5,     // per action spent (a coordinated attack spends two)
   passThreshold: 0,     // pass if the best score is below this
   placement: 'split',   // scout placement style: single | split, optionally -stack
 };
@@ -287,9 +287,10 @@ export function makeGreedyEngine(opts = {}) {
       return best;
     },
 
-    // First-turn handicap: act with the strongest contingent(s).
+    // First-turn handicap: act with the contingent(s) holding the most
+    // actions (territories), then the strongest.
     chooseContingents(state, conts, limit, rng) {
-      return [...conts].sort((a, b) => b.strength - a.strength).slice(0, limit);
+      return [...conts].sort((a, b) => b.terrs.size - a.terrs.size || b.strength - a.strength).slice(0, limit);
     },
   };
 }
