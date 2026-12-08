@@ -44,14 +44,21 @@ frontend's layout menu or with `--layout`.
 - **Territories** hold at most 2 pieces, which must be fibonacci-adjacent:
   (1,1) (1,2) (2,3) (3,5) (5,8).
 - **Contingents**: contiguous groups of one army's territories act as units.
-  Each takes up to 2 actions per turn, with fibonacci-valued costs summing
-  to at most the contingent's strength.
-- **Actions**: *spawn* a scout (1) · *move* (cost = value difference, scouts
-  always 1) · *evolve* a pair into its fibonacci sum (1+2→3, 2+3→5, 3+5→8)
-  · *attack* an adjacent enemy territory (cost = attacker's value; scouts
-  can't attack; attacker must be ≥ the territory's total) · *coordinated
+  Each turn one spends its strength as budget on fibonacci-valued actions
+  of at most **two mechanics**, as many as the budget pays for (strength 5:
+  move three scouts, then spawn twice).
+- **Costs**: moving into empty territory, attacking, and evolving cost one
+  fibonacci step below the piece involved — soldier 1, chieftain 2,
+  warlord 3, behemoth 5 (for evolve, the piece made). Moving onto your own
+  piece costs the difference (a 5 onto a 3 costs 2); scouts move for 1.
+- **Actions**: *spawn* a scout (1) · *move* · *evolve* a pair into its
+  fibonacci sum (1+2→3, 2+3→5, 3+5→8) · *attack* an adjacent enemy
+  territory (scouts can't attack; attacker must be ≥ the territory's
+  total) · *coordinated
   attack*: several pieces strike simultaneously, denying retreats into any
-  attacked territory.
+  attacked territory. A pair that breaks a territory together moves in
+  together: two 2s land as (2,1), the enemy pushing the spare scout one
+  step.
 - **Combat**: defenders retreat free into adjacent friendly territories or
   die. Exact-value ties are mutual destruction. A stronger attacker breaking
   a defense worth more than half its value **devolves** into its fibonacci
@@ -60,11 +67,11 @@ frontend's layout menu or with `--layout`.
 - **Obelisks**: four elemental obelisks on corner intersections (fire→attack,
   earth→evolve, air→move, water→spawn). Occupying ≥2 adjacent territories
   with the greatest adjacent value ≥3 grants bonus budget for that mechanic
-  (fibonacci-scaled, can fund extra actions past the cap) and a once-per-turn
+  (fibonacci-scaled, can fund extra actions of a third mechanic) and a once-per-turn
   active ability — castable on either player's turn, fueled by sacrificing
   any one of your pieces, and reaching only the territories next to it.
 - **Winning**: eliminate the enemy's board pieces, leave them unable to
-  act, or control any three obelisks simultaneously. At the turn limit,
+  act, or control every obelisk simultaneously. At the turn limit,
   most board strength wins (obelisks break ties).
 
 Full rules, every tunable knob, engine internals, and simulation findings:
