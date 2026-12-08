@@ -252,32 +252,33 @@ above are on 4×4.
   first so the kicker stays available for extras.)
 - **Obelisk abilities scale with fervor** — the controller's total adjacent
   value at that obelisk (the same score that sets the bonus tier). Fervor
-  caps the **fuel** piece you may spend — a piece of your own standing
-  adjacent to that obelisk: fervor 3 permits scout fuel, 5 a soldier, 8 a
-  chieftain, 13 a warlord (max fuel value = the obelisk's bonus tier).
-  Bigger fuel, bigger effect. Every ability **sacrifices** its fuel — the
-  piece leaves the game. Abilities cost no budget, count as actions, fire
-  once per obelisk per player-turn, and reach anywhere:
-  - *fire*: deal **F damage to enemy territories**, splittable across up to
+  caps the **fuel** piece you may spend: fervor 3 permits scout fuel, 5 a
+  soldier, 8 a chieftain, 13 a warlord (max fuel value = the obelisk's
+  bonus tier). The fuel is **any one of your pieces, anywhere on the
+  board** — it need not touch the obelisk. Bigger fuel, bigger effect.
+  Every ability **sacrifices** its fuel — the piece leaves the game.
+  Abilities cost no budget, count as their element's mechanic, fire once per obelisk per
+  player-turn, and are **local to the place of sacrifice: every target
+  must be in a territory adjacent to the fuel's**:
+  - *fire*: deal **F damage to adjacent enemy territories**, splittable across up to
     prevFib(F) of them — a chieftain deals 3 damage to 2 territories, a
     warlord 5 damage to 3. Each hit removes its damage from the
     territory's total value; survivors redeploy in place as fibonacci
     parts drawn from the owner's sideboard (unseatable or unavailable
     parts are lost).
-  - *water*: bounce an enemy piece of value **≤ F** back to its owner's
-    sideboard.
-  - *air*: **swap the locations** of one of your pieces and an enemy piece
-    — both of value ≤ F, both alone in their territories (a partial swap
-    would create an illegal mixed-army cell). Teleport your soldier into
-    their backline while yanking their corner anchor out of position.
-  - *earth*: the sacrificed piece is **remote evolution material** — level
-    up one of your own pieces fib-adjacent to the fuel into their sum
-    (sacrifice a soldier to turn a chieftain into a warlord), drawn from
-    the sideboard, no co-location needed.
+  - *water*: bounce an adjacent enemy piece of value **≤ F** back to its
+    owner's sideboard.
+  - *air*: **swap the locations** of one of your pieces and an enemy piece,
+    both adjacent to the fuel — both of value ≤ F, both alone in their
+    territories (a partial swap would create an illegal mixed-army cell).
+  - *earth*: the sacrificed piece is **evolution material for a neighbor**
+    — level up one of your own adjacent pieces fib-adjacent to the fuel
+    into their sum (sacrifice a soldier to turn the chieftain next door
+    into a warlord), drawn from the sideboard, no co-location needed.
   Abilities can also be cast **on the opponent's turn**: after each action
   the active player takes, the other army gets a reaction window and may
   fire any of its unused abilities (no budget or action cost — just the
-  fuel scout). The once-per-obelisk ledger is per player-turn, so an
+  fuel piece). The once-per-obelisk ledger is per player-turn, so an
   element can fire once during your turn and once as a reaction during
   theirs. Disable everything with `obeliskAbilities: false`.
 - **Obelisk passive powers**: while control holds, obelisks also project
@@ -878,6 +879,67 @@ per greedy and lookahead mirror, 150 per planner-obelisk mirror.
 - **Seat balance mostly holds.** The 4×4 search mirrors sit at ~57% for
   A (lookahead was already 56% before this change). On 4x4-diamond the lookahead mirror favors B (35% A).
 - **Skill:** lookahead vs greedy (200 games) stays at 89.5–92%.
+
+## Local abilities: any fuel, adjacent targets
+
+*[AI - Claude]: Local obelisk abilities — simulation findings*
+
+The ability rule changed from "fuel must touch the obelisk, the effect
+reaches anywhere" to "fuel is any one of your pieces, the effect reaches
+only the territories adjacent to it". Measured against the rules of the
+section above (two mechanics, rank costs, group advance, all-obelisk
+victory): same seeds, seats swapped, 4×4 partition unless noted. "Cap" =
+games reaching `maxTurns`; turns are medians.
+
+| Matchup (4×4 partition) | Obelisk wins | Cap | Draws | Seat A | Median turns | Abilities per game |
+|---|---|---|---|---|---|---|
+| greedy mirror (400) | 0 → 0% | 19.2 → 14.5% | 11.2 → 7.0% | 50.7 → 54.8% | 14 → 15 | 5.2 → 4.7 |
+| lookahead mirror (400) | 0.8 → 3.8% | 3.0 → 6.8% | 3.2 → 2.0% | 57.1 → 52.3% | 12 → 15 | 7.3 → 8.0 |
+| planner-obelisk mirror (200) | 0.5 → 4.0% | 4.0 → 3.5% | 2.5 → 1.0% | 55.9 → 52.5% | 10 → 13 | 9.3 → 9.0 |
+| planner-obelisk vs lookahead (200) | 1.0 → 5.5% | 4.5 → 6.5% | 1.0 → 2.0% | 54.5 → 51.0% | 10 → 14 | 8.0 → 8.5 |
+| lookahead vs greedy (200) | 1.5 → 3.0% | 4.5 → 6.0% | 2.0 → 3.0% | 48.5 → 50.0% | 10 → 11 | 5.7 → 5.6 |
+
+- **Held obelisks get stickier.** Fuel no longer comes out of the
+  obelisk's own ring, so casting doesn't lower the caster's fervor, and
+  the enemy can't hit a held ring from across the board. Obelisk wins
+  rise from ~1% to 4–5.5% of search-engine games, and turns that start
+  one obelisk short of the win show up about 4× as often (lookahead
+  mirror, 600 games, at most 4 counted per game: 27 → 103). Elimination
+  is still the usual ending.
+- **Games run a little longer** (medians +1–4 turns on 4×4), and the
+  4×4 search mirrors move closer to even (seat A 56–57% → 52–53%).
+- **Most fuel now stands away from the obelisk.** 55–56% of search-engine
+  casts use a piece that doesn't touch the casting obelisk (greedy 36%).
+  Bigger fuel shows up more: lookahead-mirror casts with a soldier or
+  chieftain go 637 → 942 per 400 games.
+- **Fire gains, air nearly disappears.** Lookahead mirror casts per 400
+  games: fire 1285 → 1548, earth 931 → 1124, water 607 → 484, air
+  100 → 32. An air swap now needs a lone own piece and a lone enemy piece
+  both next to the fuel, which rarely lines up. Air is the element to
+  revisit.
+- **5×5 classic stalls** (lookahead mirror, 200 games): turn-cap finishes
+  11.5 → 45.5%, median length 14 → 64 turns, obelisk wins 0.5 → 11%,
+  seat A 54 → 44%. The 4×4 and hex13 boards don't show this. hex13:
+  obelisk wins 1 → 0.5%, cap 6.5 → 6.5%, draws 5.5 → 4.5%, median 11 →
+  14. The cause on 5×5 isn't measured yet. A guess: the board's wide
+  center lets an army sit next to held obelisks out of reach, and the
+  game runs to the tiebreak.
+- **Engine strength order holds.** Planner-obelisk vs lookahead 75 →
+  67%; lookahead vs greedy 90.5 → 92.5%. Round robin (40 games per
+  pairing, ±3 pts is noise): planner-obelisk 78.6 → 79.2%, planner 75.2
+  → 76.6%, tempo 57.2 → 61.7%, lookahead-obelisk 66.7 → 59.4%,
+  lookahead 55.9 → 56.7%, turtle 56.1 → 53.9%, aggro 41.4 → 45.2%,
+  greedy 18.8 → 17.0%, random 0.2 → 0.3%. Draws 1.9 → 1.8%.
+  Lookahead-obelisk's drop (−7 pts) is the one shift past noise.
+- **Reach estimate.** `obeliskReach` casts from any own piece within the
+  fuel cap at a ring territory next to it, or after one step toward it.
+  Against a real-rules search of the turn on brink positions, it raised
+  no false alarms and caught 34 of 56 finishes the search found
+  (lookahead mirror 27 of 44, planner-obelisk mirror 7 of 12). The old
+  rule's brink positions were too rare in these runs to compare (9
+  decided). Under unlimited actions the search often runs out of budget
+  (97 of 153 positions undecided), so these counts cover the easier
+  positions.
 
 ## Current observations (300-game matchups, seats swapped, 5×5, devolve combat)
 
