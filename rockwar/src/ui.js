@@ -111,10 +111,14 @@ let highlights = new Map(); // cell index -> highlight class
 // The editor's JSON on top of its layout's defaults (the "layout" key in the
 // JSON wins; otherwise the picker's), so partial configs work too.
 function readConfig() {
+  // Inline message rather than alert(): sandboxed hosts (e.g. artifact
+  // viewers) silently drop alert dialogs.
   try {
-    return resolveConfig({ layout: $('layout').value, ...JSON.parse($('config').value) });
+    const config = resolveConfig({ layout: $('layout').value, ...JSON.parse($('config').value) });
+    $('configErr').textContent = '';
+    return config;
   } catch (e) {
-    alert(`bad config JSON: ${e.message}`);
+    $('configErr').textContent = `Bad config JSON, using layout defaults: ${e.message}`;
     return defaultConfig($('layout').value);
   }
 }

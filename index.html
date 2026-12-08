@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rock War</title>
+<meta name="claude:search" content="Rock War is a two-player territory war on a small stone board, part risk, chess and go. Watch AI engines battle move by move, play against one yourself, pick board layouts, edit the rules as JSON and batch-run hundreds of games. Dark slate interface with beige and brown stone pieces.">
 <link rel="icon" href="data:,">
 <style>
   :root {
@@ -214,6 +215,8 @@
   }
   .controls textarea { height: 150px; font-size: 12px; resize: vertical; }
   .controls .layoutdesc { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .controls .configerr { color: #e8806e; font-size: 12px; margin-top: 4px; }
+  .controls .configerr:empty { display: none; }
   .btnrow { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   button {
     background: #2b3040; color: var(--text);
@@ -414,6 +417,7 @@
       <div id="layoutDesc" class="layoutdesc"></div>
       <label>Rules config (applies on New game; picking a layout resets it)</label>
       <textarea id="config" spellcheck="false"></textarea>
+      <div id="configErr" class="configerr" role="alert"></div>
     </div>
 
     <div class="panel logpanel">
