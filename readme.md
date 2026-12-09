@@ -15,9 +15,11 @@ python3 -m http.server 8000   # from the repo root
 # open http://localhost:8000
 ```
 
-The frontend ([index.html](index.html)) animates games action-by-action
-between any two engines, lets you **play interactively against an engine**
-(pick "human" as either army), edit the rules config live as JSON, and
+The frontend ([index.html](index.html)) opens in **human vs model** mode:
+pick your army and an opponent model (a short summary of each model shows
+under the picker) and play against it. The **mode** selector switches to
+**model vs model (auto)**, which animates any two engines playing each other
+action-by-action. You can also edit the rules config live as JSON and
 batch-run hundreds of games in-browser.
 
 ```sh

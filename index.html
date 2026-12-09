@@ -213,7 +213,8 @@
     font: inherit;
   }
   .controls textarea { height: 150px; font-size: 12px; resize: vertical; }
-  .controls .layoutdesc { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .controls .layoutdesc, .controls .modeldesc { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .controls .modeldesc b { color: var(--body); font-weight: 600; }
   .btnrow { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   button {
     background: #2b3040; color: var(--text);
@@ -373,7 +374,7 @@
 </head>
 <body>
   <h1>Rock War</h1>
-  <div class="sub">Territory war — watch engines play, play against one yourself, or batch-run hundreds of games while iterating on rules.</div>
+  <div class="sub">Territory war — play against a model, watch two models play each other, or batch-run hundreds of games while iterating on rules.</div>
 
   <div class="layout">
     <div class="panel">
@@ -391,10 +392,29 @@
 
     <div class="panel controls">
       <h2>Game</h2>
-      <label>Engine A</label>
-      <select id="engineA"></select>
-      <label>Engine B</label>
-      <select id="engineB"></select>
+      <label for="mode">Mode</label>
+      <select id="mode">
+        <option value="human" selected>Human vs model</option>
+        <option value="auto">Model vs model (auto)</option>
+      </select>
+      <div id="humanFields">
+        <label for="humanArmy">You play</label>
+        <select id="humanArmy">
+          <option value="A" selected>Army A (moves first)</option>
+          <option value="B">Army B</option>
+        </select>
+        <label for="opponent">Opponent model</label>
+        <select id="opponent"></select>
+        <div id="opponentDesc" class="modeldesc"></div>
+      </div>
+      <div id="autoFields" hidden>
+        <label for="engineA">Model A</label>
+        <select id="engineA"></select>
+        <div id="engineADesc" class="modeldesc"></div>
+        <label for="engineB">Model B</label>
+        <select id="engineB"></select>
+        <div id="engineBDesc" class="modeldesc"></div>
+      </div>
       <label>Seed</label>
       <input id="seed" type="number" value="1">
       <div class="btnrow">
@@ -733,9 +753,11 @@
       </section>
 
       <section class="blk s6">
-        <h3>Playing against an engine</h3>
+        <h3>Playing against a model</h3>
         <ol>
-          <li>Pick <b>human</b> for either engine, then press <b>New game</b>.</li>
+          <li>The page opens in <b>Human vs model</b> mode. Pick your army and an
+          <b>opponent model</b> (a short summary shows under the picker), then press
+          <b>New game</b>.</li>
           <li>Placement: click a territory outlined in
           <span class="nb"><i class="sw place"></i>dashed green</span>.</li>
           <li>On your turn, click one of your territories to select it
@@ -746,10 +768,13 @@
           <span class="nb"><i class="sw target"></i>dashed blue</span>.</li>
           <li>Press <b>end turn</b> when done.</li>
         </ol>
+        <p>To watch instead, switch <b>Mode</b> to <b>Model vs model (auto)</b>: pick a model
+        for each army and the game plays itself. <b>Pause</b> stops it and <b>Step action</b>
+        advances one action at a time.</p>
         <p>Every tunable knob and the simulation findings are in
         <a href="https://github.com/ryantuck/rock-war/blob/master/rockwar/README.md">rockwar/README.md</a>.</p>
         <p class="fine"><b>Not offered to the human side yet:</b> choosing retreats (they are
-        planned automatically), abilities on the engine's turn, coordinated attacks, and split
+        planned automatically), abilities on the model's turn, coordinated attacks, and split
         fire hits.</p>
       </section>
 

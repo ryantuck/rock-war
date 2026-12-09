@@ -50,6 +50,34 @@ export const engineFactories = {
   }),
 };
 
+// Short summaries for the frontend's model pickers: a difficulty level and
+// one line on how the model plays. Levels follow the latest 4x4-partition
+// round robin in README.md (planner-obelisk > planner > the lookahead family
+// > greedy > random). Give every new engine an entry here too.
+export const engineSummaries = {
+  random: { level: 'easiest', text: 'Picks random legal moves. The baseline.' },
+  greedy: {
+    level: 'easy',
+    text: 'Scores each action by rules of thumb (kills, evolves, advancing) and takes the best. No lookahead, except to take or block an obelisk win.',
+  },
+  lookahead: {
+    level: 'medium',
+    text: 'Tries every action with the real rules, scores the result, and steers clear of the opponent\'s best attack and next-turn obelisk finish.',
+  },
+  planner: {
+    level: 'hard',
+    text: 'Plans each contingent\'s turn as a sequence of up to 3 actions, finding combos like spawn, evolve, attack.',
+  },
+  'planner-obelisk': {
+    level: 'hardest',
+    text: 'The planner, playing for map control: races for obelisks. Top of the round robin.',
+  },
+  'lookahead-aggro': { level: 'medium', text: 'Lookahead that plays for attrition: hunts kills, mostly ignores obelisks.' },
+  'lookahead-obelisk': { level: 'medium', text: 'Lookahead that plays the map: holds obelisks and races for all of them.' },
+  'lookahead-turtle': { level: 'medium', text: 'Lookahead that plays not to lose: guards material and runs down the turn clock.' },
+  'lookahead-tempo': { level: 'medium', text: 'Lookahead that plays the economy: spawns, evolve chains, board presence.' },
+};
+
 export function makeEngine(name, opts) {
   const f = engineFactories[name];
   if (!f) throw new Error(`unknown engine '${name}' (have: ${Object.keys(engineFactories).join(', ')})`);
