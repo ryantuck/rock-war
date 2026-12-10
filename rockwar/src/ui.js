@@ -9,7 +9,12 @@
 // events with ghost-piece animations, rendering the matching snapshot after
 // each event so the board is always exact.
 //
-// Interactive play: pick "human" for either army. The advance() driver runs
+// Modes: "human vs model" (the default: the human picks an army and an
+// opponent model) and "model vs model (auto)", where the game plays itself
+// from New game on and Pause/Step take over. Switching mode starts a new
+// game; a generation counter (gen) retires the old game's driver loops.
+//
+// Interactive play: the human vs model mode. The advance() driver runs
 // engine placements/turns automatically (with the same animated replay) and
 // pauses whenever it's the human's move. A human turn keeps the exact slots
 // ledger playTurn uses — per-contingent actions (one per territory), mechanic
@@ -28,30 +33,52 @@ import {
   contingents, obeliskBonuses, offerReactions, finishTurn, checkGameEnd, other,
   turnLimits, newLedger, payForAction, beginTurn, mechanicOf,
 } from './game.js';
-import { engineFactories, makeEngine } from './engines/index.js';
+import { engineFactories, engineSummaries, makeEngine } from './engines/index.js';
 import { mulberry32 } from './rng.js';
 
 const $ = (id) => document.getElementById(id);
 
-// --- engine selectors -------------------------------------------------------
+// --- mode and model selectors -----------------------------------------------
 
-// Game selectors get a "human" entry (interactive play); batch runs stay
-// engine-only.
-for (const sel of ['engineA', 'engineB', 'batchA', 'batchB']) {
-  const names = sel.startsWith('engine')
-    ? ['human', ...Object.keys(engineFactories)]
-    : Object.keys(engineFactories);
-  for (const name of names) {
+for (const sel of ['opponent', 'engineA', 'engineB', 'batchA', 'batchB']) {
+  for (const name of Object.keys(engineFactories)) {
     const opt = document.createElement('option');
     opt.value = name;
-    opt.textContent = name === 'human' ? '☺ human (you)' : name;
+    opt.textContent = name;
     $(sel).appendChild(opt);
   }
 }
+$('opponent').value = 'lookahead';
 $('engineA').value = 'greedy';
 $('engineB').value = 'random';
 $('batchA').value = 'greedy';
 $('batchB').value = 'random';
+
+// A brief summary of the picked model, under each game picker.
+const PICKERS = { opponent: 'opponentDesc', engineA: 'engineADesc', engineB: 'engineBDesc' };
+function showSummary(sel) {
+  const el = $(PICKERS[sel]);
+  el.textContent = '';
+  const s = engineSummaries[$(sel).value];
+  if (!s) return;
+  const level = document.createElement('b');
+  level.textContent = s.level;
+  el.append(level, ` · ${s.text}`);
+}
+for (const sel of Object.keys(PICKERS)) {
+  showSummary(sel);
+  $(sel).addEventListener('change', () => showSummary(sel));
+}
+
+const mode = () => $('mode').value; // 'human' | 'auto'
+function showModeFields() {
+  const auto = mode() === 'auto';
+  $('humanFields').hidden = auto;
+  $('autoFields').hidden = !auto;
+  $('step').hidden = !auto;
+  $('auto').hidden = !auto;
+}
+$('mode').addEventListener('change', () => startGame());
 
 // Board layouts: picking one loads its full rules config into the editor.
 for (const [name, L] of Object.entries(LAYOUTS)) {
@@ -86,13 +113,12 @@ function makeHumanEngine() {
   };
 }
 
-const mkEngine = (name) => (name === 'human' ? makeHumanEngine() : makeEngine(name));
-
 // --- live game state --------------------------------------------------------
 
 let state = null;
 let engines = null;
 let rng = null;
+let gen = 0;             // bumped by startGame; async loops of an older game stop
 let queue = [];          // events of the in-progress turn, grouped by seq
 let animating = false;
 let autoRunning = false;
@@ -120,8 +146,12 @@ function readConfig() {
   }
 }
 
+// Start a game in the current mode: human vs model waits for the human's
+// first click (after any model placements); model vs model plays itself.
 function startGame() {
+  gen++;
   stopAuto();
+  animating = false; // an older game's replay in flight drops out on gen
   queue = [];
   shownSeq = Infinity;
   uiMode = null;
@@ -129,14 +159,21 @@ function startGame() {
   clearSelection();
   const config = readConfig();
   rng = mulberry32(parseInt($('seed').value, 10) || 1);
-  engines = { A: mkEngine($('engineA').value), B: mkEngine($('engineB').value) };
-  interactive = !!(engines.A.human || engines.B.human);
-  $('step').style.display = interactive ? 'none' : '';
-  $('auto').style.display = interactive ? 'none' : '';
+  interactive = mode() === 'human';
+  if (interactive) {
+    const opp = makeEngine($('opponent').value);
+    engines = $('humanArmy').value === 'A'
+      ? { A: makeHumanEngine(), B: opp }
+      : { A: opp, B: makeHumanEngine() };
+  } else {
+    engines = { A: makeEngine($('engineA').value), B: makeEngine($('engineB').value) };
+  }
+  showModeFields();
   state = newGame(config);
   state.captureSnapshots = true;
   render();
   if (interactive) advance();
+  else runAuto();
 }
 
 // Board geometry for the config's shape: cell size (the --cell variable that
@@ -197,6 +234,7 @@ function fillQueue() {
 // Replay every queued event sharing the next seq — one action's worth.
 async function replayOneGroup() {
   if (queue.length === 0) return;
+  const g = gen;
   animating = true;
   const seq = queue[0].seq;
   while (queue.length && queue[0].seq === seq) {
@@ -207,6 +245,7 @@ async function replayOneGroup() {
     shownSeq = ev.seq;
     renderLog();
     try { await animateEvent(ev); } catch (e) { console.error('animation error', e); }
+    if (g !== gen) return; // a new game started mid-flight: leave it alone
     render(ev.after);
   }
   if (queue.length === 0) { shownSeq = Infinity; render(); }
@@ -214,7 +253,8 @@ async function replayOneGroup() {
 }
 
 async function drainQueue() {
-  while (queue.length) await replayOneGroup();
+  const g = gen;
+  while (g === gen && queue.length) await replayOneGroup();
 }
 
 // One Step = one action (engine-vs-engine spectator mode).
@@ -230,19 +270,28 @@ function stopAuto() {
   $('auto').textContent = '▶ Auto';
 }
 
-$('newGame').onclick = startGame;
-$('step').onclick = () => { if (interactive) return; stopAuto(); stepAction(); };
-$('auto').onclick = async () => {
-  if (interactive) return;
-  if (autoRunning) { stopAuto(); return; }
-  if (!state || (state.phase === 'over' && queue.length === 0)) startGame();
+// Model vs model: play the current game out action by action until it ends,
+// Pause is pressed, or a new game replaces it.
+async function runAuto() {
+  if (interactive || autoRunning) return;
+  const g = gen;
   autoRunning = true;
   $('auto').textContent = '⏸ Pause';
-  while (autoRunning && state && (state.phase !== 'over' || queue.length > 0)) {
+  while (autoRunning && g === gen && state && (state.phase !== 'over' || queue.length > 0)) {
     await stepAction();
     await new Promise((r) => setTimeout(r, 60));
   }
-  stopAuto();
+  if (g === gen) stopAuto();
+}
+
+$('newGame').onclick = startGame;
+$('step').onclick = () => { if (interactive) return; stopAuto(); stepAction(); };
+$('auto').onclick = () => {
+  if (interactive) return;
+  if (autoRunning) { stopAuto(); return; }
+  // A finished game restarts (startGame auto-plays in this mode).
+  if (!state || (state.phase === 'over' && queue.length === 0)) startGame();
+  else runAuto();
 };
 
 // --- interactive play -------------------------------------------------------
@@ -250,7 +299,8 @@ $('auto').onclick = async () => {
 // Drive the game forward until it's the human's move (or the game ends).
 // Engine placements and turns replay with the usual animations.
 async function advance() {
-  while (interactive && state) {
+  const g = gen;
+  while (g === gen && interactive && state) {
     if (state.phase === 'placement') {
       const army = state.placementQueue[0];
       if (engines[army].human) {
@@ -268,13 +318,14 @@ async function advance() {
       await drainQueue();
     } else {
       await drainQueue();
-      render();
+      if (g === gen) render();
       return;
     }
   }
 }
 
 async function humanPlace(i) {
+  const g = gen;
   uiMode = null;
   highlights = new Map();
   const army = state.placementQueue[0];
@@ -282,7 +333,7 @@ async function humanPlace(i) {
   applyPlacement(state, army, i);
   queue = state.events.slice(before);
   await drainQueue();
-  advance();
+  if (g === gen) advance();
 }
 
 // Start a human turn with the same ledger playTurn builds: one slot per
@@ -478,7 +529,9 @@ async function execHuman(act) {
     offerReactions(state, other(army), engines, rng);
   }
   queue = state.events.slice(before);
+  const g = gen;
   await drainQueue();
+  if (g !== gen) return;
   if (state.phase !== 'play') {
     human = null;
     uiMode = null;

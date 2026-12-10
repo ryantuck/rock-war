@@ -30,15 +30,18 @@ cd .. && python3 -m http.server 8000
 The frontend lets you watch games **action-by-action with animated pieces**
 — moves and retreats fly between territories, spawns fly in from the
 sideboard, returns/bounces fly back to it, destroyed pieces flash and fade,
-evolves merge in place. Step advances one action (an attack plays out its
-retreats and destruction as one sequence); Auto plays continuously with a
-speed selector. You can also edit the rules config as JSON (applies on New
-game) and run batches of hundreds of games in-browser with the same stats
-as the CLI.
+evolves merge in place. That's the **model vs model (auto)** mode: pick a
+model for each army and the game plays itself from New game on, with a
+speed selector; Pause stops it and Step advances one action (an attack
+plays out its retreats and destruction as one sequence). You can also
+edit the rules config as JSON (applies on New game) and run batches of
+hundreds of games in-browser with the same stats as the CLI.
 
-**Interactive play**: pick **human** for either army and start a new game —
-the engine side plays automatically (with the same animations) and the UI
-pauses whenever it's your move. Click a highlighted cell to place your
+**Interactive play** is the default mode, **human vs model**: pick your
+army and an opponent model (each model's difficulty and a one-line summary
+show under the picker, from `engineSummaries` in `src/engines/index.js`) and
+start a new game — the engine side plays automatically (with the same
+animations) and the UI pauses whenever it's your move. Click a highlighted cell to place your
 scouts; on your turn, click one of your territories to select it (green
 outline = move there, red = attack, with buttons for spawn / evolve /
 obelisk abilities and a piece picker when a territory holds two values),
@@ -401,7 +404,8 @@ box or via `--config file.json` on the CLI:
   beating lookahead-obelisk 54%, planner 53%, lookahead 80% head-to-head.
 
 Add an engine by implementing three functions and registering it in
-`src/engines/index.js`:
+`src/engines/index.js` (plus an `engineSummaries` entry for the frontend's
+model pickers):
 
 ```js
 {
